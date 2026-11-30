@@ -89,7 +89,7 @@ export function PublicFooter({ note }: { note?: string }) {
             Portal Login
           </Link>
           <Link href="/channel-admin/login" className="hover:text-brand-ink transition-colors">
-            Channel Admin Console
+            Admin Console
           </Link>
         </div>
       </div>

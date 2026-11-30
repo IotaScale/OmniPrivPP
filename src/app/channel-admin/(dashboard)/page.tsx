@@ -1,7 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
-import { requireAdminSession } from '@/lib/auth/session';
+import { requireStaffSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
+import { CountryManagerDashboard, GlobalHierarchyOverview } from '@/components/hierarchy/console-dashboards';
 import { DealStatus, LeadAcceptanceStatus, LeadStatus, OrgStatus } from '@prisma/client';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -22,7 +23,11 @@ import {
 export const dynamic = 'force-dynamic';
 
 export default async function ChannelAdminDashboardPage() {
-  await requireAdminSession();
+  const staff = await requireStaffSession();
+  // Country managers get a dashboard limited to their assigned countries.
+  if (!staff.isGlobalAdmin) {
+    return <CountryManagerDashboard staff={staff} />;
+  }
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   const fortyEightHoursFromNow = new Date(now.getTime() + 48 * 60 * 60 * 1000);
@@ -79,7 +84,7 @@ export default async function ChannelAdminDashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-800">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-            Channel Operations Console
+            Global Operations Console
           </h1>
           <p className="text-sm text-slate-400 mt-1">
             Real-time partner health, deal protection reviews, domain conflict resolution, and lead routing.
@@ -95,6 +100,9 @@ export default async function ChannelAdminDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Global Admin: countries, country managers, distributors and partners */}
+      <GlobalHierarchyOverview />
 
       {/* 8 Metric Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -127,7 +135,7 @@ export default async function ChannelAdminDashboardPage() {
             </div>
             <div className="mt-3">
               <span className="text-2xl font-bold text-white">{dealsAwaitingCount}</span>
-              <p className="text-xs text-slate-500 mt-1">Require Channel Admin decision</p>
+              <p className="text-xs text-slate-500 mt-1">Require Global Admin decision</p>
             </div>
           </CardContent>
         </Card>

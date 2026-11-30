@@ -1,10 +1,10 @@
 /**
- * Pure rules for Channel Admin delete operations (no Prisma / Next imports so
+ * Pure rules for Global Admin delete operations (no Prisma / Next imports so
  * they are unit-testable). The server actions in `lib/actions/admin-delete.ts`
  * load the data, run these rules, and refuse the delete when a rule fails.
  */
 
-export type UserRoleValue = 'partner_user' | 'channel_admin';
+export type UserRoleValue = 'partner_user' | 'global_admin' | 'country_manager';
 export type MembershipRoleValue = 'partner_owner' | 'partner_member';
 
 /** Support-portal tenant id for a partner organization (shared DB, `customer_support` schema). */
@@ -40,16 +40,16 @@ export type UserDeletionDecision =
   | { allowed: true }
   | {
       allowed: false;
-      code: 'self' | 'channel_admin' | 'sole_owner';
+      code: 'self' | 'staff' | 'sole_owner';
       reason: string;
       /** Organizations where the target is the only owner (code `sole_owner`). */
       orgIds?: string[];
     };
 
 /**
- * Can a Channel Admin delete this user account?
+ * Can a Global Admin delete this user account?
  * - never the admin themself;
- * - never another Channel Admin;
+ * - never an OmniPriv staff account (Global Admin or Country Manager);
  * - never the only `partner_owner` of an organization (delete the organization
  *   instead, or promote another owner first).
  */
@@ -60,11 +60,11 @@ export function evaluatePartnerUserDeletion(input: UserDeletionInput): UserDelet
     return { allowed: false, code: 'self', reason: 'You cannot delete your own account.' };
   }
 
-  if (target.role === 'channel_admin') {
+  if (target.role !== 'partner_user') {
     return {
       allowed: false,
-      code: 'channel_admin',
-      reason: 'Channel Admin accounts cannot be deleted from the partner console.',
+      code: 'staff',
+      reason: 'Global Admin and Country Manager accounts cannot be deleted from the partner console.',
     };
   }
 
@@ -126,7 +126,7 @@ export interface OrgMemberForDeletion {
   hasExternalRecords: boolean;
 }
 
-export type RetainReason = 'channel_admin' | 'other_membership' | 'external_records';
+export type RetainReason = 'staff' | 'other_membership' | 'external_records';
 
 export interface OrgUserSelection {
   toDelete: OrgMemberForDeletion[];
@@ -134,8 +134,8 @@ export interface OrgUserSelection {
 }
 
 /**
- * When an organization is deleted, its users are deleted too unless they are a
- * Channel Admin, still belong to another organization, or own records elsewhere.
+ * When an organization is deleted, its users are deleted too unless they are
+ * OmniPriv staff, still belong to another organization, or own records elsewhere.
  */
 export function selectOrgUsersForDeletion(members: OrgMemberForDeletion[]): OrgUserSelection {
   const toDelete: OrgMemberForDeletion[] = [];
@@ -146,7 +146,7 @@ export function selectOrgUsersForDeletion(members: OrgMemberForDeletion[]): OrgU
     if (seen.has(m.userId)) continue;
     seen.add(m.userId);
 
-    if (m.userRole === 'channel_admin') retained.push({ ...m, reason: 'channel_admin' });
+    if (m.userRole !== 'partner_user') retained.push({ ...m, reason: 'staff' });
     else if (m.otherMembershipCount > 0) retained.push({ ...m, reason: 'other_membership' });
     else if (m.hasExternalRecords) retained.push({ ...m, reason: 'external_records' });
     else toDelete.push(m);
@@ -162,7 +162,7 @@ export function pluralize(count: number, singular: string, plural = `${singular}
 
 export interface OrgDeletionCounts {
   members: number;
-  /** Members whose account is deleted too (no other membership, not a Channel Admin). */
+  /** Members whose account is deleted too (no other membership, not a Global Admin). */
   usersDeleted: number;
   deals: number;
   leadAssignments: number;

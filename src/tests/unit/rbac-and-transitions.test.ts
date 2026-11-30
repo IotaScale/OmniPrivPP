@@ -31,7 +31,7 @@ describe('Deal Status Transitions', () => {
 });
 
 describe('RBAC & Multi-Tenant Access Checks', () => {
-  const adminUser = { role: UserRole.channel_admin };
+  const adminUser = { role: UserRole.global_admin };
   const partnerOwnerA = {
     role: UserRole.partner_user,
     partnerOrgId: 'org-aaa',
@@ -48,7 +48,7 @@ describe('RBAC & Multi-Tenant Access Checks', () => {
     membershipRole: MembershipRole.partner_owner,
   };
 
-  it('enforces Channel Admin route boundaries', () => {
+  it('enforces Global Admin route boundaries', () => {
     expect(canAccessChannelAdmin(adminUser)).toBe(true);
     expect(canAccessChannelAdmin(partnerOwnerA)).toBe(false);
     expect(canAccessChannelAdmin(partnerMemberA)).toBe(false);

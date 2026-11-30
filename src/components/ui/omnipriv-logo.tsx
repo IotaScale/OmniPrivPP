@@ -15,7 +15,7 @@ interface OmniPrivLogoProps {
 /*
  * Wordmark as used in the omnipriv.com header: `omnipriv-light.png` on light
  * surfaces, `omniprivdark.png` on dark ones, 32px tall. The product label sits
- * beside it as a small cyan chip ("Partner Portal" / "Channel Admin").
+ * beside it as a small cyan chip ("Partner Portal" / "Admin Console").
  */
 export function OmniPrivLogo({
   variant = 'full',
@@ -27,7 +27,7 @@ export function OmniPrivLogo({
   size = 'md',
 }: OmniPrivLogoProps) {
   const heightClass = size === 'sm' ? 'h-7' : size === 'lg' ? 'h-9' : 'h-8';
-  const badgeLabel = variant === 'partner' ? 'Partner Portal' : variant === 'admin' ? 'Channel Admin' : null;
+  const badgeLabel = variant === 'partner' ? 'Partner Portal' : variant === 'admin' ? 'Admin Console' : null;
 
   const content = (
     <span className={`flex items-center gap-2.5 select-none min-w-0 ${className}`}>

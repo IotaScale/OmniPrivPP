@@ -14,14 +14,14 @@ export interface AdminNavLink {
 }
 
 /* Horizontally scrolling console tabs with a brand underline on the active tab. */
-export function AdminNav({ links }: { links: AdminNavLink[] }) {
+export function AdminNav({ links, label = 'Admin console' }: { links: AdminNavLink[]; label?: string }) {
   const pathname = usePathname();
 
   const isActive = (href: string) =>
     href === '/channel-admin' ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <nav aria-label="Channel admin" className="-mb-px flex gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <nav aria-label={label} className="-mb-px flex gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {links.map((link) => {
         const active = !link.external && isActive(link.href);
         const LinkTag = link.external ? 'a' : Link;

@@ -50,7 +50,7 @@ const triggerClass =
   'focus-visible:ring-rose-500/40';
 
 /**
- * Destructive action pattern for the Channel Admin console: a small "Delete"
+ * Destructive action pattern for the Global Admin console: a small "Delete"
  * danger button that opens a confirm dialog listing what will be removed.
  * Authorization is enforced by the server action, never by this component.
  */

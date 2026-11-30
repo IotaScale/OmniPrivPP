@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { getSession } from '@/lib/auth/session';
+import { homePathForRole } from '@/lib/auth/roles';
 import { redirect } from 'next/navigation';
 import { buttonVariants } from '@/components/ui/button';
 import { PublicFooter, PublicHeader } from '@/components/ui/public-chrome';
@@ -12,11 +13,7 @@ export default async function HomePage() {
   const session = await getSession();
 
   if (session) {
-    if (session.role === 'channel_admin') {
-      redirect('/channel-admin');
-    } else {
-      redirect('/partner-portal');
-    }
+    redirect(homePathForRole(session.role));
   }
 
   const pillars = [

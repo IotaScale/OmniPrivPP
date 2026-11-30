@@ -19,6 +19,7 @@ export const PASSWORD_ESTABLISHED_EVENTS = [
   'user.password_reset',
   'user.authenticated',
   'channel_admin.authenticated',
+  'country_manager.authenticated',
 ] as const;
 
 export const INVITE_SENT_EVENTS = ['team.member_invited', 'team.invite_resent'] as const;

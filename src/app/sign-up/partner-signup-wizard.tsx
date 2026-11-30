@@ -6,16 +6,24 @@ import { signUpPartnerAction } from '@/lib/actions/auth';
 import { OmniPrivLogo } from '@/components/ui/omnipriv-logo';
 import { PublicFooter } from '@/components/ui/public-chrome';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { ArrowRight, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, Building2, Network } from 'lucide-react';
+import { CountryMultiSelect } from '@/components/hierarchy/country-multi-select';
 
-export function PartnerSignupWizard() {
+export interface SignupOptions {
+  countries: { id: string; name: string; iso_code: string }[];
+  /** Approved, active distributors per country (public names only). */
+  distributorsByCountry: Record<string, { id: string; name: string }[]>;
+}
+
+export function PartnerSignupWizard({ options }: { options: SignupOptions }) {
   const [step, setStep] = useState<1 | 2>(1);
 
   const [formData, setFormData] = useState({
+    registrationType: 'partner' as 'partner' | 'distributor',
     companyLegalName: '',
     website: '',
-    country: '',
-    region: '',
+    countryId: '',
+    distributorId: '',
     partnerType: 'Reseller',
     primaryFocus: 'Privileged Access Management (PAM) & AI Identity Security',
     companyDescription: '',
@@ -27,8 +35,14 @@ export function PartnerSignupWizard() {
     termsAccepted: false,
   });
 
+  const [additionalCountryIds, setAdditionalCountryIds] = useState<string[]>([]);
   const [step1Errors, setStep1Errors] = useState<Record<string, string>>({});
   const [state, formAction, isPending] = useActionState(signUpPartnerAction, undefined);
+
+  const isDistributor = formData.registrationType === 'distributor';
+  const countryDistributors = options.distributorsByCountry[formData.countryId] ?? [];
+  const selectedCountry = options.countries.find((c) => c.id === formData.countryId);
+  const selectedDistributor = countryDistributors.find((d) => d.id === formData.distributorId);
 
   const handleInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
@@ -37,10 +51,16 @@ export function PartnerSignupWizard() {
     if (type === 'checkbox') {
       const checked = (e.target as HTMLInputElement).checked;
       setFormData((prev) => ({ ...prev, [name]: checked }));
+    } else if (name === 'countryId') {
+      // A distributor choice only makes sense for the country it was made in.
+      setFormData((prev) => ({ ...prev, countryId: value, distributorId: '' }));
     } else {
       setFormData((prev) => ({ ...prev, [name]: value }));
     }
   };
+
+  const setRegistrationType = (registrationType: 'partner' | 'distributor') =>
+    setFormData((prev) => ({ ...prev, registrationType, distributorId: '' }));
 
   const validateStep1 = () => {
     const errors: Record<string, string> = {};
@@ -50,11 +70,14 @@ export function PartnerSignupWizard() {
     if (!formData.website.trim()) {
       errors.website = 'Company website is required';
     }
-    if (!formData.country.trim()) {
-      errors.country = 'Country / headquarters location is required';
+    if (!formData.countryId) {
+      errors.countryId = isDistributor ? 'Select your primary operating country' : 'Select your operating country';
     }
-    if (!formData.partnerType) {
+    if (!isDistributor && !formData.partnerType) {
       errors.partnerType = 'Please select a partner type';
+    }
+    if (!isDistributor && countryDistributors.length > 0 && !formData.distributorId) {
+      errors.distributorId = 'Select the distributor you work with in this country';
     }
 
     setStep1Errors(errors);
@@ -98,12 +121,14 @@ export function PartnerSignupWizard() {
           {/* Form Header with Integrated Horizontal Stepper */}
           <div className="p-5 sm:p-8 border-b border-line">
             <div className="space-y-2">
-              <span className="op-eyebrow">Partner registration</span>
+              <span className="op-eyebrow">{isDistributor ? 'Distributor registration' : 'Partner registration'}</span>
               <h1 className="font-heading text-[1.625rem] sm:text-[2rem] font-bold tracking-[-0.03em] text-ink">
-                Create Your OmniPriv Partner Account
+                {isDistributor ? 'Register as an OmniPriv Distributor' : 'Create Your OmniPriv Partner Account'}
               </h1>
               <p className="text-[0.9375rem] text-ink-muted max-w-xl leading-relaxed">
-                Register your organization to access Deal Registration, guaranteed margin protection, renewals, and enterprise enablement.
+                {isDistributor
+                  ? 'Apply to distribute OmniPriv in one or more countries. Each country is reviewed by its OmniPriv country manager; additional countries also need Global Admin approval.'
+                  : 'Register your organization to access Deal Registration, guaranteed margin protection, renewals, and enterprise enablement.'}
               </p>
             </div>
 
@@ -173,15 +198,56 @@ export function PartnerSignupWizard() {
               {/* Hidden inputs to preserve step 1 data across multi-step flow */}
               <input type="hidden" name="companyLegalName" value={formData.companyLegalName} />
               <input type="hidden" name="website" value={formData.website} />
-              <input type="hidden" name="country" value={formData.country} />
-              <input type="hidden" name="region" value={formData.country} />
-              <input type="hidden" name="partnerType" value={formData.partnerType} />
+              <input type="hidden" name="registrationType" value={formData.registrationType} />
+              <input type="hidden" name="countryId" value={formData.countryId} />
+              <input type="hidden" name="distributorId" value={isDistributor ? '' : formData.distributorId} />
+              <input type="hidden" name="additionalCountryIds" value={isDistributor ? additionalCountryIds.join(',') : ''} />
+              <input type="hidden" name="partnerType" value={isDistributor ? 'Distributor' : formData.partnerType} />
               <input type="hidden" name="primaryFocus" value={formData.primaryFocus} />
               <input type="hidden" name="companyDescription" value={formData.companyDescription} />
 
               {/* STEP 1: COMPANY PROFILE */}
               {step === 1 && (
                 <div className="space-y-5 portal-stagger-item">
+                  <fieldset>
+                    <legend className="block text-[0.8125rem] font-semibold text-ink-soft mb-1.5">
+                      Registering as <span className="text-brand-ink">*</span>
+                    </legend>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(
+                        [
+                          { value: 'partner', title: 'Partner', text: 'Resell, deploy or manage OmniPriv through an authorized distributor.', Icon: Building2 },
+                          { value: 'distributor', title: 'Distributor', text: 'Distribute OmniPriv and manage a partner network in one or more countries.', Icon: Network },
+                        ] as const
+                      ).map(({ value, title, text, Icon }) => {
+                        const checked = formData.registrationType === value;
+                        return (
+                          <label
+                            key={value}
+                            className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-colors ${
+                              checked ? 'border-brand/60 bg-brand/[0.06]' : 'border-line bg-surface-muted hover:border-brand/30'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="registrationTypeChoice"
+                              value={value}
+                              checked={checked}
+                              onChange={() => setRegistrationType(value)}
+                              className="mt-1 h-4 w-4 accent-[#00B8DB]"
+                            />
+                            <span>
+                              <span className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                                <Icon className="h-4 w-4 text-brand-ink" /> {title}
+                              </span>
+                              <span className="block text-xs text-ink-muted mt-0.5 leading-relaxed">{text}</span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
                       <label htmlFor="companyLegalName" className="block text-[0.8125rem] font-semibold text-ink-soft mb-1.5">
@@ -228,44 +294,110 @@ export function PartnerSignupWizard() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
-                      <label htmlFor="country" className="block text-[0.8125rem] font-semibold text-ink-soft mb-1.5">
-                        Country / Headquarters <span className="text-brand-ink">*</span>
+                      <label htmlFor="countryId" className="block text-[0.8125rem] font-semibold text-ink-soft mb-1.5">
+                        {isDistributor ? 'Primary Operating Country' : 'Operating Country'} <span className="text-brand-ink">*</span>
                       </label>
-                      <input
-                        id="country"
-                        name="country"
-                        type="text"
+                      <select
+                        id="countryId"
+                        name="countryId"
                         required
-                        value={formData.country}
+                        value={formData.countryId}
                         onChange={handleInputChange}
-                        placeholder="United States, Germany, Singapore"
-                        className="w-full h-12 px-4 rounded-xl bg-field border border-field-line hover:border-line-strong text-ink text-base sm:text-[0.9375rem] placeholder:text-ink-subtle focus:outline-none focus:border-brand/70 focus:ring-2 focus:ring-brand/20 transition-colors"
-                      />
-                      {(step1Errors.country || state?.fieldErrors?.country?.[0]) && (
+                        className="w-full h-12 px-4 rounded-xl bg-field border border-field-line hover:border-line-strong text-ink text-base sm:text-[0.9375rem] cursor-pointer focus:outline-none focus:border-brand/70 focus:ring-2 focus:ring-brand/20 transition-colors"
+                      >
+                        <option value="" disabled>
+                          Select a country
+                        </option>
+                        {options.countries.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      {(step1Errors.countryId || state?.fieldErrors?.countryId?.[0]) && (
                         <p className="mt-1 text-xs text-rose-400 font-medium">
-                          {step1Errors.country || state?.fieldErrors?.country?.[0]}
+                          {step1Errors.countryId || state?.fieldErrors?.countryId?.[0]}
                         </p>
                       )}
                     </div>
 
-                    <div>
-                      <label htmlFor="partnerType" className="block text-[0.8125rem] font-semibold text-ink-soft mb-1.5">
-                        Partner Organization Type <span className="text-brand-ink">*</span>
-                      </label>
-                      <select
-                        id="partnerType"
-                        name="partnerType"
-                        value={formData.partnerType}
-                        onChange={handleInputChange}
-                        className="w-full h-12 px-4 rounded-xl bg-field border border-field-line hover:border-line-strong text-ink text-base sm:text-[0.9375rem] cursor-pointer focus:outline-none focus:border-brand/70 focus:ring-2 focus:ring-brand/20 transition-colors"
-                      >
-                        <option value="Reseller">Reseller (VAR / Distributor)</option>
-                        <option value="System Integrator">System Integrator (SI / Consulting)</option>
-                        <option value="MSP / MSSP">MSP / MSSP (Managed Security Services)</option>
-                        <option value="Technology Partner">Technology Partner (Alliance / ISV)</option>
-                      </select>
-                    </div>
+                    {isDistributor ? (
+                      <div className="text-xs text-ink-muted leading-relaxed self-end pb-1">
+                        Your primary country is reviewed by its OmniPriv country manager. Add more countries below; each is approved separately.
+                      </div>
+                    ) : (
+                      <div>
+                        <label htmlFor="partnerType" className="block text-[0.8125rem] font-semibold text-ink-soft mb-1.5">
+                          Partner Organization Type <span className="text-brand-ink">*</span>
+                        </label>
+                        <select
+                          id="partnerType"
+                          name="partnerType"
+                          value={formData.partnerType}
+                          onChange={handleInputChange}
+                          className="w-full h-12 px-4 rounded-xl bg-field border border-field-line hover:border-line-strong text-ink text-base sm:text-[0.9375rem] cursor-pointer focus:outline-none focus:border-brand/70 focus:ring-2 focus:ring-brand/20 transition-colors"
+                        >
+                          <option value="Reseller">Reseller (VAR)</option>
+                          <option value="System Integrator">System Integrator (SI / Consulting)</option>
+                          <option value="MSP / MSSP">MSP / MSSP (Managed Security Services)</option>
+                          <option value="Technology Partner">Technology Partner (Alliance / ISV)</option>
+                        </select>
+                      </div>
+                    )}
                   </div>
+
+                  {!isDistributor && formData.countryId && (
+                    <div>
+                      {countryDistributors.length > 0 ? (
+                        <>
+                          <label htmlFor="distributorId" className="block text-[0.8125rem] font-semibold text-ink-soft mb-1.5">
+                            Authorized Distributor <span className="text-brand-ink">*</span>
+                          </label>
+                          <select
+                            id="distributorId"
+                            name="distributorId"
+                            required
+                            value={formData.distributorId}
+                            onChange={handleInputChange}
+                            className="w-full h-12 px-4 rounded-xl bg-field border border-field-line hover:border-line-strong text-ink text-base sm:text-[0.9375rem] cursor-pointer focus:outline-none focus:border-brand/70 focus:ring-2 focus:ring-brand/20 transition-colors"
+                          >
+                            <option value="" disabled>
+                              Select your distributor in {selectedCountry?.name}
+                            </option>
+                            {countryDistributors.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.name}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="mt-1 text-xs text-ink-subtle">
+                            Only distributors authorized by OmniPriv in {selectedCountry?.name} are listed. They review and approve your registration.
+                          </p>
+                        </>
+                      ) : (
+                        <div className="p-3.5 rounded-xl bg-surface-muted border border-line text-xs text-ink-muted leading-relaxed">
+                          There is no authorized OmniPriv distributor in {selectedCountry?.name} yet, so you will register directly with OmniPriv and can start working immediately.
+                        </div>
+                      )}
+                      {(step1Errors.distributorId || state?.fieldErrors?.distributorId?.[0]) && (
+                        <p className="mt-1 text-xs text-rose-400 font-medium">
+                          {step1Errors.distributorId || state?.fieldErrors?.distributorId?.[0]}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {isDistributor && (
+                    <CountryMultiSelect
+                      countries={options.countries}
+                      label="Additional Countries (optional)"
+                      excludeIds={formData.countryId ? [formData.countryId] : []}
+                      defaultSelected={additionalCountryIds}
+                      onChange={(ids) => setAdditionalCountryIds(ids.filter((id) => id !== formData.countryId))}
+                      emitHiddenInputs={false}
+                      helperText="Additional countries need country manager and OmniPriv Global Admin approval. You can also request countries later."
+                    />
+                  )}
 
                   <div>
                     <label htmlFor="primaryFocus" className="block text-[0.8125rem] font-semibold text-ink-soft mb-1.5">
@@ -322,7 +454,14 @@ export function PartnerSignupWizard() {
                       <div className="text-xs text-slate-400">Registering Organization</div>
                       <div className="text-sm font-semibold text-white">
                         {formData.companyLegalName}{' '}
-                        <span className="text-xs font-normal text-slate-400">({formData.partnerType})</span>
+                        <span className="text-xs font-normal text-slate-400">
+                          ({isDistributor ? 'Distributor' : formData.partnerType})
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-400 mt-0.5">
+                        {selectedCountry?.name}
+                        {isDistributor && additionalCountryIds.length > 0 && ` + ${additionalCountryIds.length} more`}
+                        {!isDistributor && selectedDistributor && ` · via ${selectedDistributor.name} (approval required)`}
                       </div>
                     </div>
                     <button

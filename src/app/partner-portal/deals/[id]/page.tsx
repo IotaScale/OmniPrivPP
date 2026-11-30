@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { requirePartnerSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { findDealMatches } from '@/lib/utils/domain';
+import { getPortalScope } from '@/lib/hierarchy/portal-context';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
@@ -46,9 +47,17 @@ export default async function PartnerDealDetailPage({
     },
   });
 
-  // Strict multi-tenant isolation guard:
-  // If deal does not exist or belongs to another partner organization, return 404
-  if (!deal || deal.partner_organization_id !== session.partnerOrgId) {
+  // Strict multi-tenant isolation guard: the deal must belong to this
+  // organization, or (read-only) be in this distributor's partner network in
+  // its active country. Anything else is a 404.
+  const { scope } = await getPortalScope(session);
+  const ownDeal = deal?.partner_organization_id === session.partnerOrgId;
+  const networkDeal =
+    !!deal &&
+    scope?.kind === 'distributor' &&
+    deal.distributor_organization_id === scope.organizationId &&
+    deal.country_id === scope.countryId;
+  if (!deal || (!ownDeal && !networkDeal)) {
     notFound();
   }
 

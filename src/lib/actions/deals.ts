@@ -7,6 +7,8 @@ import { normalizeDomain, findDealMatches } from '@/lib/utils/domain';
 import { formatMatchReasons, summarizeMatches } from '@/lib/utils/deal-matching';
 import { generateDealReference } from '@/lib/utils/reference';
 import { logAuditEvent } from '@/lib/audit';
+import { channelStampForOrganization } from '@/lib/hierarchy/portal-context';
+import { notifyOrganization } from '@/lib/notifications';
 import { DealStatus, UserRole } from '@prisma/client';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -91,6 +93,13 @@ export async function submitDealRegistrationAction(
   const data = validated.data;
   const normalizedDomain = normalizeDomain(data.customerDomain);
 
+  // Channel country + distributor come from the organization's place in the
+  // hierarchy (server-side), never from the form.
+  const stamp = await channelStampForOrganization(session);
+  if (session.organizationType === 'distributor' && !stamp.country_id) {
+    return { error: 'Your organization has no approved country yet, so it cannot register deals.' };
+  }
+
   // A lead conversion may only reference a lead assigned to this organization
   // that has not already been converted. Without this check another org's
   // assignment id could be linked to (and block conversion of) their lead.
@@ -149,6 +158,8 @@ export async function submitDealRegistrationAction(
           conflict_detected: conflict.hasConflict,
           conflict_reason: conflict.reason || null,
           converted_from_lead_assignment_id: data.leadAssignmentId || null,
+          country_id: stamp.country_id,
+          distributor_organization_id: stamp.distributor_organization_id,
         },
       });
 
@@ -226,7 +237,7 @@ export async function submitDealRegistrationAction(
         });
       }
 
-      // 4. In-App Notification for Channel Admins
+      // 4. In-App Notification for Global Admins
       await tx.notification.create({
         data: {
           title: 'New Deal Registration Submitted',
@@ -237,6 +248,15 @@ export async function submitDealRegistrationAction(
           type: conflict.hasConflict ? 'warning' : 'info',
         },
       });
+
+      // 4b. Let a partner's distributor see new deals in its network.
+      if (stamp.distributor_organization_id && stamp.distributor_organization_id !== partnerOrgId) {
+        await notifyOrganization(tx, stamp.distributor_organization_id, {
+          title: `Partner deal registered: ${deal.public_reference}`,
+          message: `${session.partnerOrgName} registered a deal for ${deal.customer_legal_name}.`,
+          link: `/partner-portal/deals/${deal.id}`,
+        });
+      }
 
       // 5. If converting an assigned lead, mark lead assignment and lead converted
       if (data.leadAssignmentId) {

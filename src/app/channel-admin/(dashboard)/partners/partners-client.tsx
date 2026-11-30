@@ -21,6 +21,10 @@ interface PartnerRow {
   tier: string;
   status: string;
   created_at: Date | string;
+  organization_type: string;
+  affiliation_status: string | null;
+  operating_country: { name: string } | null;
+  distributor: { id: string; display_name: string } | null;
   memberships: Array<{
     role: string;
     user: {
@@ -51,8 +55,14 @@ function formatDate(value: Date | string) {
 
 export function ChannelAdminPartnersClient({
   partners,
+  toolbar,
+  footer,
 }: {
   partners: PartnerRow[];
+  /** Server-rendered filters shown above the table. */
+  toolbar?: React.ReactNode;
+  /** Server-rendered pagination shown below the table. */
+  footer?: React.ReactNode;
 }) {
   const [selectedPartner, setSelectedPartner] = useState<PartnerRow | null>(null);
   const [showTierModal, setShowTierModal] = useState(false);
@@ -97,10 +107,10 @@ export function ChannelAdminPartnersClient({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
             <Building2 className="h-6 w-6 text-cyan-400" />
-            <span>Channel Partner Directory</span>
+            <span>Partner &amp; Distributor Directory</span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Registered organizations, tier advancements, account status, and commercial pipeline.
+            Registered organizations, their country and distributor, tier advancements, account status, and commercial pipeline.
           </p>
         </div>
       </div>
@@ -111,9 +121,11 @@ export function ChannelAdminPartnersClient({
         </div>
       )}
 
+      {toolbar}
+
       {partners.length === 0 ? (
         <div className="py-12 text-center text-xs text-slate-500 border border-slate-800 rounded-xl bg-slate-900/50">
-          No partner companies registered yet.
+          No organizations match. Clear the filters, or wait for new registrations.
         </div>
       ) : (
         <div className="border border-slate-800 rounded-xl bg-slate-900/70 overflow-hidden">
@@ -175,10 +187,42 @@ export function ChannelAdminPartnersClient({
                         </span>
                       </td>
                       <td className="py-3.5 px-6">
-                        <div className="text-slate-200">{p.partner_type}</div>
-                        <span className="text-[11px] text-slate-400">
-                          {p.region} ({p.country})
+                        <div className="text-slate-200 flex items-center gap-1.5">
+                          {p.organization_type === 'distributor' ? (
+                            <Badge variant="info" size="sm">Distributor</Badge>
+                          ) : (
+                            p.partner_type
+                          )}
+                        </div>
+                        <span className="block text-[11px] text-slate-400">
+                          {p.operating_country ? (
+                            p.operating_country.name
+                          ) : (
+                            <>
+                              {p.region} ({p.country}){' '}
+                              <Link href="/channel-admin/assignments" className="text-amber-400 hover:underline">
+                                unassigned
+                              </Link>
+                            </>
+                          )}
                         </span>
+                        {p.organization_type === 'partner' && (
+                          <span className="block text-[11px] text-slate-500">
+                            {p.distributor ? (
+                              <>
+                                via{' '}
+                                <Link href={`/channel-admin/distributors/${p.distributor.id}`} className="hover:text-cyan-400">
+                                  {p.distributor.display_name}
+                                </Link>
+                                {p.affiliation_status && p.affiliation_status !== 'approved' && (
+                                  <span className="text-amber-400"> · {p.affiliation_status}</span>
+                                )}
+                              </>
+                            ) : (
+                              'Direct OmniPriv partner'
+                            )}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 px-6 font-mono whitespace-nowrap">
                         <span className="text-slate-200 font-semibold">{p._count.deals}</span> deals /{' '}
@@ -222,7 +266,7 @@ export function ChannelAdminPartnersClient({
                             impacts={describeOrgDeletionImpact({
                               members: p._count.memberships,
                               usersDeleted: p.memberships.filter(
-                                (m) => m.user.role !== 'channel_admin' && m.user._count.memberships <= 1
+                                (m) => m.user.role === 'partner_user' && m.user._count.memberships <= 1
                               ).length,
                               deals: p._count.deals,
                               leadAssignments: p._count.lead_assignments,
@@ -248,6 +292,8 @@ export function ChannelAdminPartnersClient({
           </div>
         </div>
       )}
+
+      {footer}
 
       {/* Update Tier Modal */}
       {showTierModal && selectedPartner && (

@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 
 /**
  * GET /api/support-sso[?next=/cases]
- * "Support" link target: hands the signed-in partner user (or Channel Admin,
+ * "Support" link target: hands the signed-in partner user (or Global Admin,
  * via "Support console") to support.omnipriv.com with a single-use, 60-second
  * token so they arrive already signed in.
  */
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(signIn, 303);
   }
 
-  const isAdmin = session.role === 'channel_admin';
+  const isAdmin = session.role === 'global_admin';
 
   // Partner users without a partner org have no customer workspace.
   if (!isAdmin && (session.role !== 'partner_user' || !session.partnerOrgId)) {

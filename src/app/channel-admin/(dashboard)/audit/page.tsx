@@ -11,16 +11,17 @@ export const dynamic = 'force-dynamic';
 export default async function ChannelAdminAuditPage({
   searchParams,
 }: {
-  searchParams: Promise<{ entityType?: string; eventType?: string; orgId?: string; q?: string }>;
+  searchParams: Promise<{ entityType?: string; eventType?: string; orgId?: string; countryId?: string; q?: string }>;
 }) {
   await requireAdminSession();
-  const { entityType, eventType, orgId, q: query } = await searchParams;
+  const { entityType, eventType, orgId, countryId, q: query } = await searchParams;
 
   const where: Prisma.AuditEventWhereInput = {};
 
   if (entityType) where.entity_type = entityType;
   if (eventType) where.event_type = eventType;
   if (orgId) where.partner_organization_id = orgId;
+  if (countryId) where.country_id = countryId;
 
   if (query && query.trim()) {
     const s = query.trim();
@@ -31,12 +32,13 @@ export default async function ChannelAdminAuditPage({
     ];
   }
 
-  const [audits, partners] = await Promise.all([
+  const [audits, partners, countries] = await Promise.all([
     prisma.auditEvent.findMany({
       where,
       include: {
         actor: { select: { full_name: true, email: true, role: true } },
         organization: { select: { id: true, display_name: true } },
+        country: { select: { name: true } },
       },
       orderBy: { created_at: 'desc' },
       take: 100,
@@ -44,6 +46,11 @@ export default async function ChannelAdminAuditPage({
     prisma.partnerOrganization.findMany({
       select: { id: true, display_name: true },
       orderBy: { display_name: 'asc' },
+    }),
+    prisma.country.findMany({
+      where: { audit_events: { some: {} } },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
     }),
   ]);
 
@@ -64,7 +71,7 @@ export default async function ChannelAdminAuditPage({
       {/* Filter Bar */}
       <Card>
         <CardContent className="pt-6">
-          <form method="GET" action="/channel-admin/audit" className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <form method="GET" action="/channel-admin/audit" className="grid grid-cols-1 sm:grid-cols-5 gap-3">
             <select
               name="entityType"
               defaultValue={entityType || ''}
@@ -77,6 +84,25 @@ export default async function ChannelAdminAuditPage({
               <option value="partner_membership">Partner Membership</option>
               <option value="renewal">Renewal</option>
               <option value="user">User Identity</option>
+              <option value="lead">Lead</option>
+              <option value="country">Country</option>
+              <option value="country_manager_assignment">Country Manager Assignment</option>
+              <option value="distributor_country">Distributor Country Assignment</option>
+              <option value="report">Report Export</option>
+            </select>
+
+            <select
+              name="countryId"
+              defaultValue={countryId || ''}
+              className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-100 text-xs focus:ring-1 focus:ring-cyan-500"
+              aria-label="Country"
+            >
+              <option value="">All Countries</option>
+              {countries.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
             </select>
 
             <select
@@ -124,7 +150,8 @@ export default async function ChannelAdminAuditPage({
                   <th className="py-3 px-6 font-semibold">Timestamp (UTC)</th>
                   <th className="py-3 px-6 font-semibold">Event Type</th>
                   <th className="py-3 px-6 font-semibold">Actor</th>
-                  <th className="py-3 px-6 font-semibold">Partner Organization</th>
+                  <th className="py-3 px-6 font-semibold">Organization</th>
+                  <th className="py-3 px-6 font-semibold">Country</th>
                   <th className="py-3 px-6 font-semibold">Entity Type & ID</th>
                   <th className="py-3 px-6 font-semibold">Metadata Snapshot</th>
                 </tr>
@@ -151,14 +178,22 @@ export default async function ChannelAdminAuditPage({
                     <td className="py-3.5 px-6 text-slate-300">
                       {a.organization?.display_name || '—'}
                     </td>
+                    <td className="py-3.5 px-6 text-slate-300">{a.country?.name || '—'}</td>
                     <td className="py-3.5 px-6 font-mono text-[11px]">
                       <span className="text-slate-400">{a.entity_type}</span>
                       <span className="text-slate-600 block text-[10px] truncate max-w-[120px]">
                         {a.entity_id}
                       </span>
                     </td>
-                    <td className="py-3.5 px-6 font-mono text-[11px] text-slate-400 max-w-xs truncate">
-                      {a.metadata ? JSON.stringify(a.metadata) : '—'}
+                    <td className="py-3.5 px-6 font-mono text-[11px] text-slate-400 max-w-xs">
+                      {a.before_data || a.after_data ? (
+                        <span className="block truncate" title={`${JSON.stringify(a.before_data)} → ${JSON.stringify(a.after_data)}`}>
+                          {JSON.stringify(a.before_data)} → {JSON.stringify(a.after_data)}
+                        </span>
+                      ) : null}
+                      <span className="block truncate" title={a.metadata ? JSON.stringify(a.metadata) : undefined}>
+                        {a.metadata ? JSON.stringify(a.metadata) : a.before_data || a.after_data ? '' : '—'}
+                      </span>
                     </td>
                   </tr>
                 ))}

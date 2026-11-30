@@ -11,6 +11,8 @@ export interface AuditEventParams {
   afterData?: Prisma.InputJsonValue | null;
   metadata?: Prisma.InputJsonValue | null;
   ipAddress?: string | null;
+  /** Country the action relates to (distribution hierarchy). */
+  countryId?: string | null;
 }
 
 /**
@@ -29,6 +31,7 @@ export async function logAuditEvent(params: AuditEventParams) {
         after_data: params.afterData ?? Prisma.JsonNull,
         metadata: params.metadata ?? Prisma.JsonNull,
         ip_address: params.ipAddress || null,
+        country_id: params.countryId || null,
       },
     });
   } catch (error) {

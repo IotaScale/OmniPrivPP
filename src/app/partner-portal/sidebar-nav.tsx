@@ -10,12 +10,12 @@ import {
   Inbox,
   RefreshCw,
   FileQuestion,
-  GraduationCap,
+  // GraduationCap,
   Award,
   TrendingUp,
-  Megaphone,
-  Calendar,
-  BookOpen,
+  // Megaphone,
+  // Calendar,
+  // BookOpen,
   Building2,
   Users2,
   FileText,
@@ -23,6 +23,10 @@ import {
   CheckSquare,
   LifeBuoy,
   KeyRound,
+  Globe2,
+  Network,
+  ClipboardCheck,
+  BarChart3,
 } from 'lucide-react';
 import { SUPPORT_SSO_PATH } from '@/lib/auth/support-sso-path';
 
@@ -38,10 +42,22 @@ interface NavItem {
 
 interface SidebarNavProps {
   unreadLeadsCount?: number;
+  /** Distributors get the distribution sections; partners keep the partner workspace. */
+  organizationType?: 'partner' | 'distributor';
+  /** Partner registrations waiting for this distributor. */
+  pendingApprovalsCount?: number;
+  /** False for a distributor with no approved country yet (only Countries is useful). */
+  canOperate?: boolean;
 }
 
-export function PartnerSidebarNav({ unreadLeadsCount = 0 }: SidebarNavProps) {
+export function PartnerSidebarNav({
+  unreadLeadsCount = 0,
+  organizationType = 'partner',
+  pendingApprovalsCount = 0,
+  canOperate = true,
+}: SidebarNavProps) {
   const pathname = usePathname();
+  const isDistributor = organizationType === 'distributor';
 
   const isLinkActive = (href: string, exact = false) => {
     if (exact) {
@@ -50,7 +66,7 @@ export function PartnerSidebarNav({ unreadLeadsCount = 0 }: SidebarNavProps) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const navSections: { title: string; items: NavItem[] }[] = [
+  const partnerSections: { title: string; items: NavItem[] }[] = [
     {
       title: 'Sales',
       items: [
@@ -67,7 +83,7 @@ export function PartnerSidebarNav({ unreadLeadsCount = 0 }: SidebarNavProps) {
           exact: true,
         },
         {
-          label: 'Assigned Leads',
+          label: 'Leads',
           href: '/partner-portal/leads',
           icon: Inbox,
           badge: unreadLeadsCount > 0 ? unreadLeadsCount : undefined,
@@ -97,11 +113,12 @@ export function PartnerSidebarNav({ unreadLeadsCount = 0 }: SidebarNavProps) {
           href: '/partner-portal/onboarding',
           icon: CheckSquare,
         },
-        {
-          label: 'Learning',
-          href: '/partner-portal/learning',
-          icon: GraduationCap,
-        },
+        // Hidden from the partner nav for now (page still exists at its URL):
+        // {
+        //   label: 'Learning',
+        //   href: '/partner-portal/learning',
+        //   icon: GraduationCap,
+        // },
         {
           label: 'Certifications',
           href: '/partner-portal/certifications',
@@ -114,26 +131,27 @@ export function PartnerSidebarNav({ unreadLeadsCount = 0 }: SidebarNavProps) {
         },
       ],
     },
-    {
-      title: 'Marketing & Enablement',
-      items: [
-        {
-          label: 'Campaigns',
-          href: '/partner-portal/campaigns',
-          icon: Megaphone,
-        },
-        {
-          label: 'Events & Webinars',
-          href: '/partner-portal/events',
-          icon: Calendar,
-        },
-        {
-          label: 'Resource Library',
-          href: '/partner-portal/resources',
-          icon: BookOpen,
-        },
-      ],
-    },
+    // Hidden from the partner nav for now (pages still exist at their URLs):
+    // {
+    //   title: 'Marketing & Enablement',
+    //   items: [
+    //     {
+    //       label: 'Campaigns',
+    //       href: '/partner-portal/campaigns',
+    //       icon: Megaphone,
+    //     },
+    //     {
+    //       label: 'Events & Webinars',
+    //       href: '/partner-portal/events',
+    //       icon: Calendar,
+    //     },
+    //     {
+    //       label: 'Resource Library',
+    //       href: '/partner-portal/resources',
+    //       icon: BookOpen,
+    //     },
+    //   ],
+    // },
     {
       title: 'Company & Directory',
       items: [
@@ -172,6 +190,63 @@ export function PartnerSidebarNav({ unreadLeadsCount = 0 }: SidebarNavProps) {
       ],
     },
   ];
+
+  // Distributors: distribution management first, then the shared sales
+  // modules for their own deals and leads, then company administration.
+  const distributorSections: { title: string; items: NavItem[] }[] = [
+    {
+      title: 'Distribution',
+      items: [
+        { label: 'Countries', href: '/partner-portal/countries', icon: Globe2 },
+        ...(canOperate
+          ? [
+              { label: 'Partner Network', href: '/partner-portal/network', icon: Network },
+              {
+                label: 'Approvals',
+                href: '/partner-portal/approvals',
+                icon: ClipboardCheck,
+                badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
+              },
+              { label: 'Reports', href: '/partner-portal/reports', icon: BarChart3 },
+            ]
+          : []),
+      ],
+    },
+    ...(canOperate
+      ? [
+          {
+            title: 'Sales',
+            items: [
+              { label: 'Register a Deal', href: '/partner-portal/deals/new', icon: PlusCircle, exact: true },
+              { label: 'Deal Registrations', href: '/partner-portal/deals', icon: FileSpreadsheet, exact: true },
+              {
+                label: 'Leads',
+                href: '/partner-portal/leads',
+                icon: Inbox,
+                badge: unreadLeadsCount > 0 ? unreadLeadsCount : undefined,
+              },
+              { label: 'Renewals', href: '/partner-portal/renewals', icon: RefreshCw },
+              { label: 'Customer Licenses', href: '/partner-portal/licenses', icon: KeyRound },
+              { label: 'Commercial Requests', href: '/partner-portal/commercial-requests', icon: FileQuestion },
+            ],
+          },
+        ]
+      : []),
+    {
+      title: 'Company',
+      items: [
+        { label: 'Company Profile', href: '/partner-portal/company', icon: Building2 },
+        { label: 'Team Management', href: '/partner-portal/team', icon: Users2 },
+        { label: 'Accepted Terms', href: '/partner-portal/terms', icon: FileText },
+      ],
+    },
+    {
+      title: 'Help',
+      items: [{ label: 'Support', href: SUPPORT_SSO_PATH, icon: LifeBuoy, external: true }],
+    },
+  ];
+
+  const navSections = isDistributor ? distributorSections : partnerSections;
 
   const itemBase =
     'btn-press relative flex items-center gap-3 px-3 py-2 rounded-[10px] text-[0.8125rem] font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50';

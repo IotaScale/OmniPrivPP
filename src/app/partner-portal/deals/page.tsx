@@ -7,6 +7,9 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { FileSpreadsheet, FilePlus2, Search, Filter, ShieldCheck, ArrowRight, AlertTriangle } from 'lucide-react';
+import { redirect } from 'next/navigation';
+import { getPortalScope } from '@/lib/hierarchy/portal-context';
+import { dealScopeWhere } from '@/lib/hierarchy/scope';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,10 +22,14 @@ export default async function PartnerDealsListPage({
   const orgId = session.partnerOrgId!;
   const { status: filterStatus, q: query } = await searchParams;
 
-  // Build Prisma where clause strictly isolated to this partner org
-  const where: Prisma.DealRegistrationWhereInput = {
-    partner_organization_id: orgId,
-  };
+  // Partners see their own deals; a distributor sees its own and its
+  // partners' deals in its active (approved) country. Derived server-side.
+  const { scope, distributor } = await getPortalScope(session);
+  if (!scope) redirect('/partner-portal/countries');
+  const scopeWhere = dealScopeWhere(scope);
+  const isDistributor = Boolean(distributor);
+
+  const where: Prisma.DealRegistrationWhereInput = { ...scopeWhere };
 
   if (filterStatus && Object.values(DealStatus).includes(filterStatus as DealStatus)) {
     where.status = filterStatus as DealStatus;
@@ -40,9 +47,10 @@ export default async function PartnerDealsListPage({
   const [deals, totalCount] = await Promise.all([
     prisma.dealRegistration.findMany({
       where,
+      include: { organization: { select: { id: true, display_name: true } } },
       orderBy: { created_at: 'desc' },
     }),
-    prisma.dealRegistration.count({ where: { partner_organization_id: orgId } }),
+    prisma.dealRegistration.count({ where: scopeWhere }),
   ]);
 
   const filterTabs = [
@@ -179,6 +187,9 @@ export default async function PartnerDealsListPage({
                         <div className="font-mono text-[11px] text-slate-400">
                           {deal.customer_domain}
                         </div>
+                        {isDistributor && deal.partner_organization_id !== orgId && (
+                          <div className="text-[11px] text-slate-500">Partner: {deal.organization.display_name}</div>
+                        )}
                       </td>
                       <td className="py-3.5 px-5 max-w-xs truncate text-slate-300">
                         {deal.product_interest}

@@ -70,7 +70,7 @@ function formatDate(d: Date): string {
 }
 
 /**
- * Channel Admin creates a partner marketing campaign. Every active partner
+ * Global Admin creates a partner marketing campaign. Every active partner
  * organization gets an in-app notification, and (unless unticked) every active
  * partner user is emailed from partner@omnipriv.com after the response is sent.
  */

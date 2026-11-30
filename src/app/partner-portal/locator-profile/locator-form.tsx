@@ -62,7 +62,7 @@ export function LocatorForm({ initialData }: { initialData?: LocatorFormData }) 
                   Opt-in to the Public OmniPriv Partner Locator
                 </span>
                 <span className="text-xs text-slate-400 block leading-relaxed">
-                  When enabled, your verified company profile will be published on the public partner locator directory after Channel Admin review.
+                  When enabled, your verified company profile will be published on the public partner locator directory after Global Admin review.
                 </span>
               </div>
             </label>
@@ -127,7 +127,7 @@ export function LocatorForm({ initialData }: { initialData?: LocatorFormData }) 
             {initialData?.isPublished ? (
               <span className="text-emerald-400 font-semibold">Listing is Live in Public Directory</span>
             ) : initialData?.optIn ? (
-              <span className="text-amber-400">Awaiting Channel Admin Moderation</span>
+              <span className="text-amber-400">Awaiting Global Admin Moderation</span>
             ) : (
               <span>Not published in public directory</span>
             )}

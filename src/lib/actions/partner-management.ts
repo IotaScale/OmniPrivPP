@@ -142,6 +142,11 @@ export async function inviteTeamMemberAction(formData: FormData): Promise<Invite
         });
       }
 
+      // OmniPriv staff accounts (Global Admins, Country Managers) never join partner organizations.
+      if (user.role !== UserRole.partner_user) {
+        throw new Error('This email belongs to an OmniPriv staff account and cannot be added to a partner organization.');
+      }
+
       // Check if already a member of this organization
       const existingMembership = await tx.partnerMembership.findUnique({
         where: {

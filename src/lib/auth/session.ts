@@ -8,16 +8,20 @@ import {
   evaluatePartnerAccess,
   type PartnerAccessDecision,
 } from '@/lib/auth/partner-access';
+import { normalizeRole, type AppRole } from '@/lib/auth/roles';
+import type { DataScope } from '@/lib/hierarchy/scope';
 
 export interface SessionUser {
   userId: string;
   email: string;
   fullName: string;
-  role: 'partner_user' | 'channel_admin';
+  role: AppRole;
   partnerOrgId?: string;
   partnerOrgName?: string;
   partnerTier?: string;
   membershipRole?: 'partner_owner' | 'partner_member';
+  /** Live value from the database on partner guards; not trusted from the token. */
+  organizationType?: 'partner' | 'distributor';
 }
 
 const SESSION_COOKIE_NAME = 'omnipriv_pp_session';
@@ -40,7 +44,10 @@ function getSecretKey(): Uint8Array {
  */
 export async function createSession(user: SessionUser): Promise<void> {
   const secret = getSecretKey();
-  const token = await new SignJWT({ ...user })
+  // organizationType is always re-read from the database, never stored.
+  const { organizationType: _ignored, ...claims } = user;
+  void _ignored;
+  const token = await new SignJWT({ ...claims })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_EXPIRY_DAYS}d`)
@@ -57,7 +64,8 @@ export async function createSession(user: SessionUser): Promise<void> {
 }
 
 /**
- * Read and verify session from HTTP-only cookie.
+ * Read and verify session from HTTP-only cookie. Tokens issued before the
+ * Global Admin rename carry role 'channel_admin'; they are normalized here.
  */
 export async function getSession(): Promise<SessionUser | null> {
   try {
@@ -67,12 +75,14 @@ export async function getSession(): Promise<SessionUser | null> {
 
     const secret = getSecretKey();
     const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] });
+    const role = normalizeRole(payload.role);
+    if (!role) return null;
 
     return {
       userId: payload.userId as string,
       email: payload.email as string,
       fullName: payload.fullName as string,
-      role: payload.role as 'partner_user' | 'channel_admin',
+      role,
       partnerOrgId: payload.partnerOrgId as string | undefined,
       partnerOrgName: payload.partnerOrgName as string | undefined,
       partnerTier: payload.partnerTier as string | undefined,
@@ -93,7 +103,7 @@ export async function destroySession(): Promise<void> {
 
 /**
  * Authenticated partner identity from the JWT only (no org-status check).
- * Redirects to /sign-in if unauthenticated, or /channel-admin if user is an admin.
+ * Redirects to /sign-in if unauthenticated, or /channel-admin for staff.
  */
 async function requirePartnerIdentity(): Promise<SessionUser & { partnerOrgId: string }> {
   const session = await getSession();
@@ -101,7 +111,7 @@ async function requirePartnerIdentity(): Promise<SessionUser & { partnerOrgId: s
     redirect('/sign-in');
   }
 
-  if (session.role === 'channel_admin') {
+  if (session.role !== 'partner_user') {
     redirect('/channel-admin');
   }
 
@@ -127,7 +137,16 @@ const loadPartnerAccess = cache(async (userId: string, partnerOrgId: string) =>
     select: {
       role: true,
       user: { select: { is_active: true } },
-      organization: { select: { status: true, display_name: true, tier: true } },
+      organization: {
+        select: {
+          status: true,
+          display_name: true,
+          tier: true,
+          organization_type: true,
+          distributor_organization_id: true,
+          affiliation_status: true,
+        },
+      },
     },
   })
 );
@@ -140,14 +159,22 @@ export interface PartnerAccessContext {
 /**
  * Partner guard that does NOT require an active organization. Use it only for
  * the account-status page (and the partner layout, which renders no
- * workspace chrome for suspended orgs / revoked access). Every other page and server action
- * must use `requirePartnerSession`.
+ * workspace chrome for suspended orgs / revoked access / pending approval).
+ * Every other page and server action must use `requirePartnerSession`.
  */
 export async function requirePartnerSessionAnyStatus(): Promise<PartnerAccessContext> {
   const session = await requirePartnerIdentity();
   const access = await loadPartnerAccess(session.userId, session.partnerOrgId);
   const decision = evaluatePartnerAccess(
-    access ? { orgStatus: access.organization.status, userActive: access.user.is_active } : null
+    access
+      ? {
+          orgStatus: access.organization.status,
+          userActive: access.user.is_active,
+          organizationType: access.organization.organization_type,
+          hasDistributor: Boolean(access.organization.distributor_organization_id),
+          affiliationStatus: access.organization.affiliation_status,
+        }
+      : null
   );
 
   return {
@@ -157,6 +184,7 @@ export async function requirePartnerSessionAnyStatus(): Promise<PartnerAccessCon
           membershipRole: access.role,
           partnerOrgName: access.organization.display_name,
           partnerTier: access.organization.tier,
+          organizationType: access.organization.organization_type,
         }
       : session,
     decision,
@@ -165,10 +193,11 @@ export async function requirePartnerSessionAnyStatus(): Promise<PartnerAccessCon
 
 /**
  * Enforce partner session guard for server components and actions.
- * Redirects to /sign-in if unauthenticated, /channel-admin for admins, and to
+ * Redirects to /sign-in if unauthenticated, /channel-admin for staff, and to
  * the account-status page unless the user still holds a membership in an
- * `active` organization (checked against the database, not the JWT).
- * The returned membership role, org name and tier are the live DB values.
+ * `active` organization that is allowed to operate (checked against the
+ * database, not the JWT). The returned membership role, org name, tier and
+ * organization type are the live DB values.
  */
 export async function requirePartnerSession(): Promise<SessionUser & { partnerOrgId: string }> {
   const { session, decision } = await requirePartnerSessionAnyStatus();
@@ -179,19 +208,71 @@ export async function requirePartnerSession(): Promise<SessionUser & { partnerOr
 }
 
 /**
- * Enforce channel admin session guard.
- * Returns 403 or redirects to /channel-admin/login.
+ * Live staff record (role, active flag, country assignments), de-duplicated
+ * per request. A deactivated or re-scoped country manager loses access on the
+ * next request, regardless of the token they hold.
  */
-export async function requireAdminSession(): Promise<SessionUser> {
+const loadStaffRecord = cache(async (userId: string) =>
+  prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      role: true,
+      is_active: true,
+      country_manager_assignments: {
+        where: { country: { is_active: true } },
+        select: { country_id: true },
+      },
+    },
+  })
+);
+
+export interface StaffContext {
+  session: SessionUser;
+  isGlobalAdmin: boolean;
+  /** Countries a country manager may see. Empty for Global Admins (they see everything). */
+  countryIds: string[];
+  /** Data scope for every query this staff member runs. */
+  scope: DataScope;
+}
+
+/**
+ * Guard for console pages and actions shared by Global Admins and Country
+ * Managers. Country managers get a country scope taken from the database.
+ */
+export async function requireStaffSession(): Promise<StaffContext> {
   const session = await getSession();
   if (!session) {
     redirect('/channel-admin/login');
   }
-
-  if (session.role !== 'channel_admin') {
-    // If a partner user attempts to access admin route, redirect to 403 screen
+  if (session.role === 'partner_user') {
     redirect('/channel-admin/access-denied');
   }
 
-  return session;
+  const record = await loadStaffRecord(session.userId);
+  const liveRole = normalizeRole(record?.role);
+  if (!record || !record.is_active || liveRole !== session.role) {
+    redirect('/channel-admin/access-denied?reason=inactive');
+  }
+
+  if (liveRole === 'global_admin') {
+    return { session, isGlobalAdmin: true, countryIds: [], scope: { kind: 'global' } };
+  }
+
+  const countryIds = record.country_manager_assignments.map((a) => a.country_id);
+  return { session, isGlobalAdmin: false, countryIds, scope: { kind: 'country', countryIds } };
 }
+
+/**
+ * Global Admin guard (the former Channel Admin guard). Country managers and
+ * partners are sent to the in-app 403 screen.
+ */
+export async function requireAdminSession(): Promise<SessionUser> {
+  const ctx = await requireStaffSession();
+  if (!ctx.isGlobalAdmin) {
+    redirect('/channel-admin/access-denied');
+  }
+  return ctx.session;
+}
+
+/** Alias that reads better in new code. */
+export const requireGlobalAdminSession = requireAdminSession;

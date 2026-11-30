@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { getSession } from '@/lib/auth/session';
+import { homePathForRole } from '@/lib/auth/roles';
 import { redirect } from 'next/navigation';
 import {
   Shield,
@@ -26,11 +27,7 @@ export default async function BecomeAPartnerPage() {
   const session = await getSession();
 
   if (session) {
-    if (session.role === 'channel_admin') {
-      redirect('/channel-admin');
-    } else {
-      redirect('/partner-portal');
-    }
+    redirect(homePathForRole(session.role));
   }
 
   const programTracks = [

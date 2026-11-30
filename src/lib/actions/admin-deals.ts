@@ -102,7 +102,7 @@ export async function approveDealAction(formData: FormData): Promise<ApproveDeal
           previous_status: previousStatus,
           new_status: DealStatus.approved,
           changed_by_user_id: session.userId,
-          note: decisionReason || 'Approved with 90-day deal protection by Channel Admin.',
+          note: decisionReason || 'Approved with 90-day deal protection by OmniPriv Global Admin.',
         },
       });
 
@@ -481,7 +481,7 @@ export async function setDealOutcomeAction(formData: FormData) {
           previous_status: deal.status,
           new_status: newStatus,
           changed_by_user_id: session.userId,
-          note: note || `Deal marked ${outcome.replace('_', ' ')} by Channel Admin.`,
+          note: note || `Deal marked ${outcome.replace('_', ' ')} by OmniPriv Global Admin.`,
         },
       });
 

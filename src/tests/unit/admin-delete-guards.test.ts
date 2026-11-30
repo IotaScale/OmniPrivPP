@@ -36,10 +36,10 @@ describe('evaluatePartnerUserDeletion', () => {
     if (!d.allowed) expect(d.code).toBe('self');
   });
 
-  it('blocks deleting a channel admin', () => {
-    const d = evaluatePartnerUserDeletion({ ...base, target: { id: 'admin-2', role: 'channel_admin' } });
+  it('blocks deleting a Global Admin', () => {
+    const d = evaluatePartnerUserDeletion({ ...base, target: { id: 'admin-2', role: 'global_admin' } });
     expect(d.allowed).toBe(false);
-    if (!d.allowed) expect(d.code).toBe('channel_admin');
+    if (!d.allowed) expect(d.code).toBe('staff');
   });
 
   it('blocks deleting the only owner of an organization', () => {
@@ -116,20 +116,20 @@ describe('selectOrgUsersForDeletion', () => {
     const res = selectOrgUsersForDeletion([
       m({ userId: 'solo' }),
       m({ userId: 'multi', otherMembershipCount: 1 }),
-      m({ userId: 'admin', userRole: 'channel_admin' }),
+      m({ userId: 'admin', userRole: 'global_admin' }),
       m({ userId: 'ext', hasExternalRecords: true }),
       m({ userId: 'solo' }),
     ]);
     expect(res.toDelete.map((u) => u.userId)).toEqual(['solo']);
     expect(res.retained.map((u) => [u.userId, u.reason])).toEqual([
       ['multi', 'other_membership'],
-      ['admin', 'channel_admin'],
+      ['admin', 'staff'],
       ['ext', 'external_records'],
     ]);
   });
 
-  it('never deletes a channel admin even without other memberships', () => {
-    const res = selectOrgUsersForDeletion([m({ userId: 'a', userRole: 'channel_admin' })]);
+  it('never deletes a Global Admin even without other memberships', () => {
+    const res = selectOrgUsersForDeletion([m({ userId: 'a', userRole: 'global_admin' })]);
     expect(res.toDelete).toHaveLength(0);
   });
 });

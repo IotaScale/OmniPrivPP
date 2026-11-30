@@ -53,7 +53,7 @@ export async function updateLocatorProfileAction(
       create: {
         partner_organization_id: orgId,
         opt_in: optIn,
-        is_approved: false, // Moderated by Channel Admin
+        is_approved: false, // Moderated by Global Admin
         is_published: false,
         public_company_name: publicCompanyName.trim(),
         public_description: publicDescription?.trim() || null,

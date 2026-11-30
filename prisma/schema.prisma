@@ -10,7 +10,45 @@ generator client {
 
 enum UserRole {
   partner_user
-  channel_admin
+  /// Global Admin (formerly Channel / General Admin). The stored value stays
+  /// 'channel_admin': the customer-support app reads it from this shared
+  /// database, so only the application-level name changes.
+  global_admin    @map("channel_admin")
+  /// Internal staff scoped to the countries in country_manager_assignments.
+  country_manager
+}
+
+/// A partner organization is either a reseller partner or a distributor.
+enum OrganizationType {
+  partner
+  distributor
+}
+
+/// Overall status of one distributor-country assignment.
+enum CountryAssignmentStatus {
+  pending
+  under_review
+  awaiting_global_admin_approval
+  approved
+  rejected
+  suspended
+  revoked
+}
+
+/// One approval step (country manager or Global Admin) of an assignment.
+enum ApprovalStepStatus {
+  pending
+  approved
+  rejected
+  not_required
+}
+
+/// A partner's approval by its distributor. NULL on legacy direct partners.
+enum PartnerAffiliationStatus {
+  pending
+  approved
+  rejected
+  suspended
 }
 
 enum PartnerTier {
@@ -64,75 +102,188 @@ enum ResourceCategory {
 }
 
 model User {
-  id                String       @id @default(cuid())
-  email             String       @unique
+  id                String    @id @default(cuid())
+  email             String    @unique
   password_hash     String
   full_name         String
   job_title         String?
   phone             String?
-  role              UserRole     @default(partner_user)
+  role              UserRole  @default(partner_user)
   email_verified_at DateTime?
-  is_active         Boolean      @default(true)
-  created_at        DateTime     @default(now())
-  updated_at        DateTime     @updatedAt
+  is_active         Boolean   @default(true)
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
 
-  memberships       PartnerMembership[]
-  deals_submitted   DealRegistration[]    @relation("DealsSubmitted")
-  deals_reviewed    DealRegistration[]    @relation("DealsReviewed")
-  status_changes    DealStatusHistory[]
-  leads_assigned    LeadAssignment[]      @relation("LeadsAssignedBy")
-  audit_events      AuditEvent[]
-  notifications     Notification[]
-  commercial_requests CommercialRequest[]  @relation("CommercialRequestsByUser")
-  course_enrollments  CourseEnrollment[]
-  certifications      PartnerCertification[]
-  event_registrations EventRegistration[]
-  terms_acceptances   TermsAcceptance[]
-  support_tickets_created  SupportTicket[]  @relation("TicketsCreated")
-  support_tickets_assigned SupportTicket[]  @relation("TicketsAssigned")
+  memberships              PartnerMembership[]
+  deals_submitted          DealRegistration[]     @relation("DealsSubmitted")
+  deals_reviewed           DealRegistration[]     @relation("DealsReviewed")
+  status_changes           DealStatusHistory[]
+  leads_assigned           LeadAssignment[]       @relation("LeadsAssignedBy")
+  audit_events             AuditEvent[]
+  notifications            Notification[]
+  commercial_requests      CommercialRequest[]    @relation("CommercialRequestsByUser")
+  course_enrollments       CourseEnrollment[]
+  certifications           PartnerCertification[]
+  event_registrations      EventRegistration[]
+  terms_acceptances        TermsAcceptance[]
+  support_tickets_created  SupportTicket[]        @relation("TicketsCreated")
+  support_tickets_assigned SupportTicket[]        @relation("TicketsAssigned")
   ticket_messages          TicketMessage[]
 
+  country_manager_assignments      CountryManagerAssignment[] @relation("CountryManagerUser")
+  country_manager_assignments_made CountryManagerAssignment[] @relation("CountryManagerAssignedBy")
+  distributor_countries_cm_decided DistributorCountry[]       @relation("DistributorCountryCmDecider")
+  distributor_countries_ga_decided DistributorCountry[]       @relation("DistributorCountryGaDecider")
+  distributor_countries_approved   DistributorCountry[]       @relation("DistributorCountryApprover")
+  distributor_countries_requested  DistributorCountry[]       @relation("DistributorCountryRequester")
+  partner_affiliations_decided     PartnerOrganization[]      @relation("PartnerAffiliationDecider")
+  leads_created                    Lead[]                     @relation("LeadsCreatedBy")
+  leads_assigned_to                Lead[]                     @relation("LeadsAssignedTo")
+
+  @@index([role])
   @@map("users")
 }
 
-model PartnerOrganization {
-  id                      String      @id @default(cuid())
-  legal_name              String
-  display_name            String
-  website                 String
-  country                 String
-  region                  String
-  partner_type            String
-  primary_focus           String?
-  market_vertical         String?
-  company_summary         String?
-  tier                    PartnerTier @default(Registered)
-  partner_manager_user_id String?
-  partner_manager_name    String?     @default("Sarah Jenkins (Channel Director)")
-  partner_manager_email   String?     @default("sarah.jenkins@omnipriv.internal")
-  status                  OrgStatus   @default(active)
-  created_at              DateTime    @default(now())
-  updated_at              DateTime    @updatedAt
+/// ISO 3166-1 countries. Global Admins activate / deactivate them; rows are
+/// never deleted because organizations, deals, leads and audit events point at them.
+model Country {
+  id         String   @id @default(cuid())
+  iso_code   String   @unique
+  name       String   @unique
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
-  memberships             PartnerMembership[]
-  product_licenses        ProductLicense[]
+  manager_assignments     CountryManagerAssignment[]
+  distributor_assignments DistributorCountry[]
+  organizations           PartnerOrganization[]      @relation("OrganizationCountry")
   deals                   DealRegistration[]
-  lead_assignments        LeadAssignment[]
-  renewals                Renewal[]
+  leads                   Lead[]
   audit_events            AuditEvent[]
-  notifications           Notification[]
-  commercial_requests     CommercialRequest[]
-  course_enrollments      CourseEnrollment[]
-  partner_certifications  PartnerCertification[]
-  event_registrations     EventRegistration[]
-  joint_business_plans    JointBusinessPlan[]
-  terms_acceptances       TermsAcceptance[]
-  locator_profile         PartnerLocatorProfile?
-  support_tickets         SupportTicket[]
+
+  @@index([is_active])
+  @@map("countries")
+}
+
+model CountryManagerAssignment {
+  id                  String   @id @default(cuid())
+  user_id             String
+  country_id          String
+  assigned_by_user_id String?
+  created_at          DateTime @default(now())
+
+  user        User    @relation("CountryManagerUser", fields: [user_id], references: [id], onDelete: Cascade)
+  country     Country @relation(fields: [country_id], references: [id], onDelete: Restrict)
+  assigned_by User?   @relation("CountryManagerAssignedBy", fields: [assigned_by_user_id], references: [id], onDelete: SetNull)
+
+  @@unique([user_id, country_id])
+  @@index([country_id])
+  @@map("country_manager_assignments")
+}
+
+/// One distributor's authorization to operate in one country. Each row has
+/// its own approval status; a distributor only gets access to a country once
+/// its row is `approved`.
+model DistributorCountry {
+  id                                 String                  @id @default(cuid())
+  distributor_organization_id        String
+  country_id                         String
+  is_primary                         Boolean                 @default(false)
+  status                             CountryAssignmentStatus @default(pending)
+  /// Additional (non-primary) countries need a Global Admin decision after the country manager.
+  requires_global_admin_approval     Boolean                 @default(false)
+  country_manager_status             ApprovalStepStatus      @default(pending)
+  country_manager_decided_by_user_id String?
+  country_manager_decided_at         DateTime?
+  global_admin_status                ApprovalStepStatus      @default(not_required)
+  global_admin_decided_by_user_id    String?
+  global_admin_decided_at            DateTime?
+  approved_by_user_id                String?
+  approved_at                        DateTime?
+  rejection_reason                   String?
+  /// Reason given for a suspension or revocation.
+  status_reason                      String?
+  requested_by_user_id               String?
+  created_at                         DateTime                @default(now())
+  updated_at                         DateTime                @updatedAt
+
+  distributor                PartnerOrganization   @relation("DistributorCountries", fields: [distributor_organization_id], references: [id], onDelete: Cascade)
+  country                    Country               @relation(fields: [country_id], references: [id], onDelete: Restrict)
+  country_manager_decided_by User?                 @relation("DistributorCountryCmDecider", fields: [country_manager_decided_by_user_id], references: [id], onDelete: SetNull)
+  global_admin_decided_by    User?                 @relation("DistributorCountryGaDecider", fields: [global_admin_decided_by_user_id], references: [id], onDelete: SetNull)
+  approved_by                User?                 @relation("DistributorCountryApprover", fields: [approved_by_user_id], references: [id], onDelete: SetNull)
+  requested_by               User?                 @relation("DistributorCountryRequester", fields: [requested_by_user_id], references: [id], onDelete: SetNull)
+  affiliated_partners        PartnerOrganization[] @relation("PartnerDistributorCountry")
+
+  @@unique([distributor_organization_id, country_id])
+  @@index([country_id, status])
+  @@index([status])
+  @@map("distributor_countries")
+}
+
+model PartnerOrganization {
+  id                             String                    @id @default(cuid())
+  legal_name                     String
+  display_name                   String
+  website                        String
+  country                        String
+  region                         String
+  partner_type                   String
+  primary_focus                  String?
+  market_vertical                String?
+  company_summary                String?
+  tier                           PartnerTier               @default(Registered)
+  partner_manager_user_id        String?
+  partner_manager_name           String?                   @default("Sarah Jenkins (Channel Director)")
+  partner_manager_email          String?                   @default("sarah.jenkins@omnipriv.internal")
+  status                         OrgStatus                 @default(active)
+  organization_type              OrganizationType          @default(partner)
+  /// Operating country (partners) or primary country (distributors).
+  country_id                     String?
+  /// Distributor this partner registered under. NULL = direct OmniPriv partner.
+  distributor_organization_id    String?
+  affiliation_status             PartnerAffiliationStatus?
+  affiliation_requested_at       DateTime?
+  affiliation_decided_by_user_id String?
+  affiliation_decided_at         DateTime?
+  affiliation_rejection_reason   String?
+  created_at                     DateTime                  @default(now())
+  updated_at                     DateTime                  @updatedAt
+
+  operating_country      Country?              @relation("OrganizationCountry", fields: [country_id], references: [id], onDelete: Restrict)
+  distributor            PartnerOrganization?  @relation("DistributorPartners", fields: [distributor_organization_id], references: [id], onDelete: Restrict)
+  partners               PartnerOrganization[] @relation("DistributorPartners")
+  /// Composite FK: a partner can only reference a (distributor, country) pair that exists.
+  distributor_country    DistributorCountry?   @relation("PartnerDistributorCountry", fields: [distributor_organization_id, country_id], references: [distributor_organization_id, country_id], onDelete: Restrict)
+  distributor_countries  DistributorCountry[]  @relation("DistributorCountries")
+  affiliation_decided_by User?                 @relation("PartnerAffiliationDecider", fields: [affiliation_decided_by_user_id], references: [id], onDelete: SetNull)
+  distributed_deals      DealRegistration[]    @relation("DealDistributor")
+  distributed_leads      Lead[]                @relation("LeadDistributor")
+  owned_leads            Lead[]                @relation("LeadOwnerOrganization")
+
+  memberships            PartnerMembership[]
+  product_licenses       ProductLicense[]
+  deals                  DealRegistration[]     @relation("DealOwnerOrganization")
+  lead_assignments       LeadAssignment[]
+  renewals               Renewal[]
+  audit_events           AuditEvent[]
+  notifications          Notification[]
+  commercial_requests    CommercialRequest[]
+  course_enrollments     CourseEnrollment[]
+  partner_certifications PartnerCertification[]
+  event_registrations    EventRegistration[]
+  joint_business_plans   JointBusinessPlan[]
+  terms_acceptances      TermsAcceptance[]
+  locator_profile        PartnerLocatorProfile?
+  support_tickets        SupportTicket[]
 
   @@index([tier])
   @@index([status])
   @@index([country])
+  @@index([organization_type])
+  @@index([country_id])
+  @@index([distributor_organization_id, country_id])
+  @@index([affiliation_status])
   @@map("partner_organizations")
 }
 
@@ -146,8 +297,8 @@ model PartnerMembership {
   created_at              DateTime       @default(now())
   updated_at              DateTime       @updatedAt
 
-  user                    User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  organization            PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  user         User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  organization PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
 
   @@unique([user_id, partner_organization_id])
   @@index([partner_organization_id])
@@ -156,65 +307,73 @@ model PartnerMembership {
 }
 
 model DealRegistration {
-  id                            String      @id @default(cuid())
-  public_reference              String      @unique
-  partner_organization_id       String
-  submitted_by_user_id          String
-  customer_legal_name           String
-  customer_domain               String
-  customer_country              String
-  customer_industry             String?
-  customer_contact_name         String
-  customer_contact_email        String
-  customer_contact_phone        String?
-  product_interest              String
-  deployment_type               String
-  estimated_arr                 Float?
-  estimated_deal_value          Float?
-  currency                      String      @default("USD")
-  expected_seat_count           Int?
-  expected_close_date           DateTime?
-  deployment_timeline           String?
-  opportunity_source            String?
-  partner_notes                 String?
-  status                        DealStatus  @default(draft)
-  conflict_detected             Boolean     @default(false)
-  conflict_reason               String?
-  reviewed_by_user_id           String?
-  reviewed_at                   DateTime?
-  admin_decision_reason         String?
-  protection_starts_at          DateTime?
-  protection_expires_at         DateTime?
-  closed_at                     DateTime?
-  converted_from_lead_assignment_id String? @unique
-  created_at                    DateTime    @default(now())
-  updated_at                    DateTime    @updatedAt
+  id                                String     @id @default(cuid())
+  public_reference                  String     @unique
+  partner_organization_id           String
+  submitted_by_user_id              String
+  customer_legal_name               String
+  customer_domain                   String
+  customer_country                  String
+  customer_industry                 String?
+  customer_contact_name             String
+  customer_contact_email            String
+  customer_contact_phone            String?
+  product_interest                  String
+  deployment_type                   String
+  estimated_arr                     Float?
+  estimated_deal_value              Float?
+  currency                          String     @default("USD")
+  expected_seat_count               Int?
+  expected_close_date               DateTime?
+  deployment_timeline               String?
+  opportunity_source                String?
+  partner_notes                     String?
+  status                            DealStatus @default(draft)
+  conflict_detected                 Boolean    @default(false)
+  conflict_reason                   String?
+  reviewed_by_user_id               String?
+  reviewed_at                       DateTime?
+  admin_decision_reason             String?
+  protection_starts_at              DateTime?
+  protection_expires_at             DateTime?
+  closed_at                         DateTime?
+  converted_from_lead_assignment_id String?    @unique
+  /// Channel country the deal belongs to (submitting organization's country context).
+  country_id                        String?
+  /// Distributor in the chain: the partner's distributor, or the distributor itself.
+  distributor_organization_id       String?
+  created_at                        DateTime   @default(now())
+  updated_at                        DateTime   @updatedAt
 
-  organization                  PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
-  submitted_by                  User                @relation("DealsSubmitted", fields: [submitted_by_user_id], references: [id])
-  reviewed_by                   User?               @relation("DealsReviewed", fields: [reviewed_by_user_id], references: [id])
-  status_history                DealStatusHistory[]
-  converted_lead_assignment     LeadAssignment?     @relation("ConvertedDeal", fields: [converted_from_lead_assignment_id], references: [id])
+  organization              PartnerOrganization  @relation("DealOwnerOrganization", fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  country                   Country?             @relation(fields: [country_id], references: [id], onDelete: Restrict)
+  distributor               PartnerOrganization? @relation("DealDistributor", fields: [distributor_organization_id], references: [id], onDelete: SetNull)
+  submitted_by              User                 @relation("DealsSubmitted", fields: [submitted_by_user_id], references: [id])
+  reviewed_by               User?                @relation("DealsReviewed", fields: [reviewed_by_user_id], references: [id])
+  status_history            DealStatusHistory[]
+  converted_lead_assignment LeadAssignment?      @relation("ConvertedDeal", fields: [converted_from_lead_assignment_id], references: [id])
 
   @@index([partner_organization_id])
   @@index([status])
   @@index([customer_domain])
   @@index([protection_expires_at])
   @@index([created_at])
+  @@index([country_id])
+  @@index([distributor_organization_id])
   @@map("deal_registrations")
 }
 
 model DealStatusHistory {
-  id                   String           @id @default(cuid())
+  id                   String      @id @default(cuid())
   deal_registration_id String
   previous_status      DealStatus?
   new_status           DealStatus
   changed_by_user_id   String?
   note                 String?
-  created_at           DateTime         @default(now())
+  created_at           DateTime    @default(now())
 
-  deal                 DealRegistration @relation(fields: [deal_registration_id], references: [id], onDelete: Cascade)
-  changed_by           User?            @relation(fields: [changed_by_user_id], references: [id])
+  deal       DealRegistration @relation(fields: [deal_registration_id], references: [id], onDelete: Cascade)
+  changed_by User?            @relation(fields: [changed_by_user_id], references: [id])
 
   @@index([deal_registration_id])
   @@index([created_at])
@@ -222,55 +381,70 @@ model DealStatusHistory {
 }
 
 model Lead {
-  id                   String      @id @default(cuid())
-  public_reference     String      @unique
-  customer_name        String
-  customer_domain      String?
-  contact_first_name   String
-  contact_last_name    String
-  contact_email        String
-  contact_phone        String?
-  company              String
-  country              String
-  region               String?
-  industry             String?
-  lead_source          String
-  product_interest     String?
-  estimated_seat_count Int?
-  customer_comment     String?
-  internal_notes       String?
-  status               LeadStatus  @default(new)
-  created_at           DateTime    @default(now())
-  updated_at           DateTime    @updatedAt
+  id                          String     @id @default(cuid())
+  public_reference            String     @unique
+  customer_name               String
+  customer_domain             String?
+  contact_first_name          String
+  contact_last_name           String
+  contact_email               String
+  contact_phone               String?
+  company                     String
+  country                     String
+  region                      String?
+  industry                    String?
+  lead_source                 String
+  product_interest            String?
+  estimated_seat_count        Int?
+  customer_comment            String?
+  internal_notes              String?
+  status                      LeadStatus @default(new)
+  /// Channel country the lead belongs to.
+  country_id                  String?
+  distributor_organization_id String?
+  /// Organization that registered the lead (partner or distributor). NULL = OmniPriv-generated.
+  owner_organization_id       String?
+  created_by_user_id          String?
+  assigned_to_user_id         String?
+  created_at                  DateTime   @default(now())
+  updated_at                  DateTime   @updatedAt
 
-  assignments          LeadAssignment[]
+  assignments        LeadAssignment[]
+  channel_country    Country?             @relation(fields: [country_id], references: [id], onDelete: Restrict)
+  distributor        PartnerOrganization? @relation("LeadDistributor", fields: [distributor_organization_id], references: [id], onDelete: SetNull)
+  owner_organization PartnerOrganization? @relation("LeadOwnerOrganization", fields: [owner_organization_id], references: [id], onDelete: Cascade)
+  created_by         User?                @relation("LeadsCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
+  assigned_to        User?                @relation("LeadsAssignedTo", fields: [assigned_to_user_id], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([customer_domain])
   @@index([country])
   @@index([created_at])
+  @@index([country_id])
+  @@index([distributor_organization_id])
+  @@index([owner_organization_id])
   @@map("leads")
 }
 
 model LeadAssignment {
-  id                            String               @id @default(cuid())
-  lead_id                       String
-  partner_organization_id       String
-  assigned_by_user_id           String
-  assigned_at                   DateTime             @default(now())
-  acceptance_deadline_at        DateTime
-  partner_acceptance_status     LeadAcceptanceStatus @default(pending)
-  accepted_at                   DateTime?
-  declined_at                   DateTime?
-  decline_reason                String?
-  current_status                String               @default("assigned")
-  created_at                    DateTime             @default(now())
-  updated_at                    DateTime             @updatedAt
+  id                        String               @id @default(cuid())
+  lead_id                   String
+  partner_organization_id   String
+  assigned_by_user_id       String
+  assigned_at               DateTime             @default(now())
+  acceptance_deadline_at    DateTime
+  partner_acceptance_status LeadAcceptanceStatus @default(pending)
+  accepted_at               DateTime?
+  declined_at               DateTime?
+  decline_reason            String?
+  current_status            String               @default("assigned")
+  created_at                DateTime             @default(now())
+  updated_at                DateTime             @updatedAt
 
-  lead                          Lead                 @relation(fields: [lead_id], references: [id], onDelete: Cascade)
-  organization                  PartnerOrganization  @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
-  assigned_by                   User                 @relation("LeadsAssignedBy", fields: [assigned_by_user_id], references: [id])
-  converted_deal                DealRegistration?    @relation("ConvertedDeal")
+  lead           Lead                @relation(fields: [lead_id], references: [id], onDelete: Cascade)
+  organization   PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  assigned_by    User                @relation("LeadsAssignedBy", fields: [assigned_by_user_id], references: [id])
+  converted_deal DealRegistration?   @relation("ConvertedDeal")
 
   @@index([partner_organization_id])
   @@index([lead_id])
@@ -280,19 +454,19 @@ model LeadAssignment {
 }
 
 model Renewal {
-  id                      String              @id @default(cuid())
+  id                      String   @id @default(cuid())
   partner_organization_id String
   customer_name           String
   product_plan            String
   contracted_capacity     String?
   renewal_date            DateTime
   contract_value          Float?
-  currency                String              @default("USD")
-  commercial_status       String              @default("upcoming")
-  created_at              DateTime            @default(now())
-  updated_at              DateTime            @updatedAt
+  currency                String   @default("USD")
+  commercial_status       String   @default("upcoming")
+  created_at              DateTime @default(now())
+  updated_at              DateTime @updatedAt
 
-  organization            PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  organization PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
 
   @@index([partner_organization_id])
   @@index([renewal_date])
@@ -316,7 +490,7 @@ model ResourceItem {
 }
 
 model AuditEvent {
-  id                      String               @id @default(cuid())
+  id                      String   @id @default(cuid())
   actor_user_id           String?
   partner_organization_id String?
   entity_type             String
@@ -326,12 +500,16 @@ model AuditEvent {
   after_data              Json?
   metadata                Json?
   ip_address              String?
-  created_at              DateTime             @default(now())
+  /// Country the audited action relates to, when there is one.
+  country_id              String?
+  created_at              DateTime @default(now())
 
-  actor                   User?                @relation(fields: [actor_user_id], references: [id])
-  organization            PartnerOrganization? @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  actor        User?                @relation(fields: [actor_user_id], references: [id])
+  organization PartnerOrganization? @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  country      Country?             @relation(fields: [country_id], references: [id], onDelete: SetNull)
 
   @@index([partner_organization_id])
+  @@index([country_id])
   @@index([actor_user_id])
   @@index([entity_type, entity_id])
   @@index([event_type])
@@ -340,18 +518,18 @@ model AuditEvent {
 }
 
 model Notification {
-  id                      String               @id @default(cuid())
+  id                      String   @id @default(cuid())
   user_id                 String?
   partner_organization_id String?
   title                   String
   message                 String
   link                    String?
-  is_read                 Boolean              @default(false)
-  type                    String               @default("info")
-  created_at              DateTime             @default(now())
+  is_read                 Boolean  @default(false)
+  type                    String   @default("info")
+  created_at              DateTime @default(now())
 
-  user                    User?                @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  organization            PartnerOrganization? @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  user         User?                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  organization PartnerOrganization? @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
 
   @@index([user_id])
   @@index([partner_organization_id])
@@ -361,23 +539,23 @@ model Notification {
 }
 
 model CommercialRequest {
-  id                      String              @id @default(cuid())
-  public_reference        String              @unique
+  id                      String    @id @default(cuid())
+  public_reference        String    @unique
   partner_organization_id String
   requested_by_user_id    String
-  request_type            String              // poc, customer_trial, nfr_license, quote_request, order_assistance, license_expansion
-  status                  String              @default("submitted") // draft, submitted, in_review, approved, rejected, fulfilled
+  request_type            String // poc, customer_trial, nfr_license, quote_request, order_assistance, license_expansion
+  status                  String    @default("submitted") // draft, submitted, in_review, approved, rejected, fulfilled
   title                   String
   customer_name           String?
   seats_nodes             Int?
   details                 String
   admin_notes             String?
   fulfilled_at            DateTime?
-  created_at              DateTime            @default(now())
-  updated_at              DateTime            @updatedAt
+  created_at              DateTime  @default(now())
+  updated_at              DateTime  @updatedAt
 
-  organization            PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
-  requested_by            User                @relation("CommercialRequestsByUser", fields: [requested_by_user_id], references: [id])
+  organization PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  requested_by User                @relation("CommercialRequestsByUser", fields: [requested_by_user_id], references: [id])
 
   @@index([partner_organization_id])
   @@index([status])
@@ -386,18 +564,18 @@ model CommercialRequest {
 }
 
 model Course {
-  id               String             @id @default(cuid())
+  id               String   @id @default(cuid())
   title            String
   description      String
-  track            String             // Sales, Presales, Technical
-  level            String             // Fundamental, Intermediate, Advanced
-  duration_minutes Int                @default(60)
-  modules_count    Int                @default(4)
-  is_published     Boolean            @default(true)
-  created_at       DateTime           @default(now())
-  updated_at       DateTime           @updatedAt
+  track            String // Sales, Presales, Technical
+  level            String // Fundamental, Intermediate, Advanced
+  duration_minutes Int      @default(60)
+  modules_count    Int      @default(4)
+  is_published     Boolean  @default(true)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
 
-  enrollments      CourseEnrollment[]
+  enrollments CourseEnrollment[]
 
   @@index([track])
   @@index([level])
@@ -405,19 +583,19 @@ model Course {
 }
 
 model CourseEnrollment {
-  id                      String              @id @default(cuid())
+  id                      String    @id @default(cuid())
   course_id               String
   user_id                 String
   partner_organization_id String
-  status                  String              @default("in_progress") // enrolled, in_progress, completed
-  progress_percent        Int                 @default(0)
+  status                  String    @default("in_progress") // enrolled, in_progress, completed
+  progress_percent        Int       @default(0)
   completed_at            DateTime?
-  created_at              DateTime            @default(now())
-  updated_at              DateTime            @updatedAt
+  created_at              DateTime  @default(now())
+  updated_at              DateTime  @updatedAt
 
-  course                  Course              @relation(fields: [course_id], references: [id], onDelete: Cascade)
-  user                    User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  organization            PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  course       Course              @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  user         User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  organization PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
 
   @@unique([course_id, user_id])
   @@index([partner_organization_id])
@@ -426,35 +604,35 @@ model CourseEnrollment {
 }
 
 model Certification {
-  id                      String                 @id @default(cuid())
-  code                    String                 @unique // e.g. OCSP, OCIE, OCSE
-  name                    String
-  description             String
-  track                   String                 // Sell, Deploy, Manage
-  level                   String
-  validity_months         Int                    @default(24)
-  created_at              DateTime               @default(now())
+  id              String   @id @default(cuid())
+  code            String   @unique // e.g. OCSP, OCIE, OCSE
+  name            String
+  description     String
+  track           String // Sell, Deploy, Manage
+  level           String
+  validity_months Int      @default(24)
+  created_at      DateTime @default(now())
 
-  partner_certifications  PartnerCertification[]
+  partner_certifications PartnerCertification[]
 
   @@map("certifications")
 }
 
 model PartnerCertification {
-  id                      String              @id @default(cuid())
+  id                      String   @id @default(cuid())
   certification_id        String
   user_id                 String
   partner_organization_id String
-  certificate_number      String              @unique
-  issued_at               DateTime            @default(now())
+  certificate_number      String   @unique
+  issued_at               DateTime @default(now())
   expires_at              DateTime
-  status                  String              @default("active") // active, expiring_soon, expired
-  verified_by_admin       Boolean             @default(true)
-  created_at              DateTime            @default(now())
+  status                  String   @default("active") // active, expiring_soon, expired
+  verified_by_admin       Boolean  @default(true)
+  created_at              DateTime @default(now())
 
-  certification           Certification       @relation(fields: [certification_id], references: [id], onDelete: Cascade)
-  user                    User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  organization            PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  certification Certification       @relation(fields: [certification_id], references: [id], onDelete: Cascade)
+  user          User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  organization  PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
 
   @@index([partner_organization_id])
   @@index([user_id])
@@ -463,40 +641,40 @@ model PartnerCertification {
 }
 
 model Campaign {
-  id               String    @id @default(cuid())
-  title            String
-  summary          String
-  related_product  String
-  target_audience  String
-  start_date       DateTime
-  end_date         DateTime?
-  status           String    @default("active") // active, upcoming, ended
-  assets_url       String?
-  email_copy       String?
-  social_copy      String?
-  created_at       DateTime  @default(now())
-  updated_at       DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  title           String
+  summary         String
+  related_product String
+  target_audience String
+  start_date      DateTime
+  end_date        DateTime?
+  status          String    @default("active") // active, upcoming, ended
+  assets_url      String?
+  email_copy      String?
+  social_copy     String?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
 
   @@index([status])
   @@map("campaigns")
 }
 
 model Event {
-  id               String              @id @default(cuid())
+  id               String   @id @default(cuid())
   title            String
-  event_type       String              // webinar, technical_workshop, partner_briefing, summit
+  event_type       String // webinar, technical_workshop, partner_briefing, summit
   description      String
   starts_at        DateTime
-  duration_minutes Int                 @default(60)
-  timezone         String              @default("UTC")
+  duration_minutes Int      @default(60)
+  timezone         String   @default("UTC")
   product_area     String
   recording_url    String?
   meeting_link     String?
-  is_published     Boolean             @default(true)
-  created_at       DateTime            @default(now())
-  updated_at       DateTime            @updatedAt
+  is_published     Boolean  @default(true)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
 
-  registrations    EventRegistration[]
+  registrations EventRegistration[]
 
   @@index([starts_at])
   @@index([is_published])
@@ -504,16 +682,16 @@ model Event {
 }
 
 model EventRegistration {
-  id                      String              @id @default(cuid())
+  id                      String   @id @default(cuid())
   event_id                String
   user_id                 String
   partner_organization_id String
-  registered_at           DateTime            @default(now())
-  attended                Boolean             @default(false)
+  registered_at           DateTime @default(now())
+  attended                Boolean  @default(false)
 
-  event                   Event               @relation(fields: [event_id], references: [id], onDelete: Cascade)
-  user                    User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  organization            PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  event        Event               @relation(fields: [event_id], references: [id], onDelete: Cascade)
+  user         User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  organization PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
 
   @@unique([event_id, user_id])
   @@index([partner_organization_id])
@@ -522,7 +700,7 @@ model EventRegistration {
 }
 
 model JointBusinessPlan {
-  id                      String              @id @default(cuid())
+  id                      String    @id @default(cuid())
   partner_organization_id String
   year                    Int
   growth_goals            String
@@ -533,14 +711,14 @@ model JointBusinessPlan {
   technical_plan          String?
   marketing_activities    String?
   milestones              String?
-  status                  String              @default("draft") // draft, submitted, under_review, changes_requested, approved, archived
+  status                  String    @default("draft") // draft, submitted, under_review, changes_requested, approved, archived
   admin_feedback          String?
   submitted_at            DateTime?
   approved_at             DateTime?
-  created_at              DateTime            @default(now())
-  updated_at              DateTime            @updatedAt
+  created_at              DateTime  @default(now())
+  updated_at              DateTime  @updatedAt
 
-  organization            PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  organization PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
 
   @@index([partner_organization_id])
   @@index([year])
@@ -549,16 +727,16 @@ model JointBusinessPlan {
 }
 
 model TermsAcceptance {
-  id                      String              @id @default(cuid())
+  id                      String   @id @default(cuid())
   user_id                 String
   partner_organization_id String
   terms_version           String
   policy_name             String
-  accepted_at             DateTime            @default(now())
+  accepted_at             DateTime @default(now())
   ip_address              String?
 
-  user                    User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  organization            PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  user         User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  organization PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
 
   @@index([partner_organization_id])
   @@index([user_id])
@@ -566,11 +744,11 @@ model TermsAcceptance {
 }
 
 model PartnerLocatorProfile {
-  id                      String              @id @default(cuid())
-  partner_organization_id String              @unique
-  opt_in                  Boolean             @default(false)
-  is_approved             Boolean             @default(false)
-  is_published            Boolean             @default(false)
+  id                      String      @id @default(cuid())
+  partner_organization_id String      @unique
+  opt_in                  Boolean     @default(false)
+  is_approved             Boolean     @default(false)
+  is_published            Boolean     @default(false)
   public_company_name     String
   public_description      String?
   website                 String?
@@ -578,13 +756,13 @@ model PartnerLocatorProfile {
   region                  String?
   city                    String?
   partner_type            String
-  tracks                  String[]            @default([])
-  industry_focus          String[]            @default([])
-  tier                    PartnerTier         @default(Registered)
-  created_at              DateTime            @default(now())
-  updated_at              DateTime            @updatedAt
+  tracks                  String[]    @default([])
+  industry_focus          String[]    @default([])
+  tier                    PartnerTier @default(Registered)
+  created_at              DateTime    @default(now())
+  updated_at              DateTime    @updatedAt
 
-  organization            PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  organization PartnerOrganization @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
 
   @@index([is_published])
   @@index([country])
@@ -592,13 +770,13 @@ model PartnerLocatorProfile {
 }
 
 model Announcement {
-  id               String    @id @default(cuid())
-  title            String
-  content          String
-  priority         String    @default("normal") // normal, important, critical
-  is_published     Boolean   @default(true)
-  published_at     DateTime  @default(now())
-  created_at       DateTime  @default(now())
+  id           String   @id @default(cuid())
+  title        String
+  content      String
+  priority     String   @default("normal") // normal, important, critical
+  is_published Boolean  @default(true)
+  published_at DateTime @default(now())
+  created_at   DateTime @default(now())
 
   @@index([is_published])
   @@index([published_at])
@@ -621,24 +799,24 @@ enum TicketStatus {
 }
 
 model SupportTicket {
-  id                      String              @id @default(cuid())
-  ticket_number           String              @unique
+  id                      String         @id @default(cuid())
+  ticket_number           String         @unique
   subject                 String
-  category                String              // ai_pam_engine, mcp_governance, vault_encryption, remote_access_proxy, licensing_billing, general
-  priority                TicketPriority      @default(medium)
-  status                  TicketStatus        @default(open)
+  category                String // ai_pam_engine, mcp_governance, vault_encryption, remote_access_proxy, licensing_billing, general
+  priority                TicketPriority @default(medium)
+  status                  TicketStatus   @default(open)
   partner_organization_id String?
   created_by_user_id      String
   assigned_to_user_id     String?
   resolved_at             DateTime?
   closed_at               DateTime?
-  created_at              DateTime            @default(now())
-  updated_at              DateTime            @updatedAt
+  created_at              DateTime       @default(now())
+  updated_at              DateTime       @updatedAt
 
-  created_by              User                @relation("TicketsCreated", fields: [created_by_user_id], references: [id], onDelete: Cascade)
-  assigned_to             User?               @relation("TicketsAssigned", fields: [assigned_to_user_id], references: [id], onDelete: SetNull)
-  organization            PartnerOrganization? @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
-  messages                TicketMessage[]
+  created_by   User                 @relation("TicketsCreated", fields: [created_by_user_id], references: [id], onDelete: Cascade)
+  assigned_to  User?                @relation("TicketsAssigned", fields: [assigned_to_user_id], references: [id], onDelete: SetNull)
+  organization PartnerOrganization? @relation(fields: [partner_organization_id], references: [id], onDelete: Cascade)
+  messages     TicketMessage[]
 
   @@index([status])
   @@index([priority])
@@ -649,16 +827,16 @@ model SupportTicket {
 }
 
 model TicketMessage {
-  id               String         @id @default(cuid())
+  id               String   @id @default(cuid())
   ticket_id        String
   sender_user_id   String
   message          String
-  is_internal_note Boolean        @default(false)
-  attachments      String[]       @default([])
-  created_at       DateTime       @default(now())
+  is_internal_note Boolean  @default(false)
+  attachments      String[] @default([])
+  created_at       DateTime @default(now())
 
-  ticket           SupportTicket  @relation(fields: [ticket_id], references: [id], onDelete: Cascade)
-  sender           User           @relation(fields: [sender_user_id], references: [id], onDelete: Cascade)
+  ticket SupportTicket @relation(fields: [ticket_id], references: [id], onDelete: Cascade)
+  sender User          @relation(fields: [sender_user_id], references: [id], onDelete: Cascade)
 
   @@index([ticket_id])
   @@index([sender_user_id])
@@ -666,17 +844,17 @@ model TicketMessage {
 }
 
 model SupportFaq {
-  id            String    @id @default(cuid())
+  id            String   @id @default(cuid())
   question      String
   answer        String
-  category      String    // AI-PAM Engine, MCP Tool Controls, Key Hierarchy & Vaulting, Proxy Gateway, Deal & Tier Support, Billing & Licensing
-  tags          String[]  @default([])
-  order_index   Int       @default(0)
-  is_published  Boolean   @default(true)
-  view_count    Int       @default(0)
-  helpful_count Int       @default(0)
-  created_at    DateTime  @default(now())
-  updated_at    DateTime  @updatedAt
+  category      String // AI-PAM Engine, MCP Tool Controls, Key Hierarchy & Vaulting, Proxy Gateway, Deal & Tier Support, Billing & Licensing
+  tags          String[] @default([])
+  order_index   Int      @default(0)
+  is_published  Boolean  @default(true)
+  view_count    Int      @default(0)
+  helpful_count Int      @default(0)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
 
   @@index([category])
   @@index([is_published])
@@ -690,26 +868,26 @@ enum ProductLicenseStatus {
 }
 
 model ProductLicense {
-  id               String               @id @default(cuid())
-  org_id           String
-  customer_name    String?
-  license_key      String               @unique
-  status           ProductLicenseStatus @default(active)
-  duration_value   Int
-  duration_unit    String               // days, months, years
-  starts_at        DateTime             @default(now())
-  expires_at       DateTime
-  max_assets       Int?
-  max_users        Int?
-  modules          String               @default("ssh,rdp,db,web")
-  revoked_at       DateTime?
-  revoked_by_id    String?
-  issued_by_id     String?
-  last_verified_at DateTime?
+  id                      String               @id @default(cuid())
+  org_id                  String
+  customer_name           String?
+  license_key             String               @unique
+  status                  ProductLicenseStatus @default(active)
+  duration_value          Int
+  duration_unit           String // days, months, years
+  starts_at               DateTime             @default(now())
+  expires_at              DateTime
+  max_assets              Int?
+  max_users               Int?
+  modules                 String               @default("ssh,rdp,db,web")
+  revoked_at              DateTime?
+  revoked_by_id           String?
+  issued_by_id            String?
+  last_verified_at        DateTime?
   // Reseller partner that sold this license (optional); scopes partner-portal visibility.
   partner_organization_id String?
-  created_at       DateTime             @default(now())
-  updated_at       DateTime             @updatedAt
+  created_at              DateTime             @default(now())
+  updated_at              DateTime             @updatedAt
 
   partner_organization PartnerOrganization? @relation(fields: [partner_organization_id], references: [id], onDelete: SetNull)
 
@@ -719,5 +897,3 @@ model ProductLicense {
   @@index([expires_at])
   @@map("product_licenses")
 }
-
-

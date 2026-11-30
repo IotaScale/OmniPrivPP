@@ -1,15 +1,17 @@
 import { PrismaClient, UserRole, ResourceCategory } from '@prisma/client';
 import { hash } from '@node-rs/argon2';
+import { ISO_3166_COUNTRIES, countryIdForIso } from '../src/lib/countries/iso-3166';
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('--- Starting OmniPriv Seed Routine ---');
 
-  // 1. Seed Channel Admin from environment variables
-  const adminEmail = process.env.CHANNEL_ADMIN_EMAIL?.trim().toLowerCase();
-  const adminPassword = process.env.CHANNEL_ADMIN_PASSWORD;
-  const adminName = process.env.CHANNEL_ADMIN_NAME?.trim() || 'OmniPriv Channel Operations';
+  // 1. Seed the Global Admin (formerly Channel Admin) from environment variables.
+  //    GLOBAL_ADMIN_* takes precedence; CHANNEL_ADMIN_* keeps working for existing deployments.
+  const adminEmail = (process.env.GLOBAL_ADMIN_EMAIL || process.env.CHANNEL_ADMIN_EMAIL)?.trim().toLowerCase();
+  const adminPassword = process.env.GLOBAL_ADMIN_PASSWORD || process.env.CHANNEL_ADMIN_PASSWORD;
+  const adminName = (process.env.GLOBAL_ADMIN_NAME || process.env.CHANNEL_ADMIN_NAME)?.trim() || 'OmniPriv Global Operations';
 
   if (adminEmail && adminPassword) {
     const passwordHash = await hash(adminPassword);
@@ -19,14 +21,14 @@ async function main() {
       update: {
         full_name: adminName,
         password_hash: passwordHash,
-        role: UserRole.channel_admin,
+        role: UserRole.global_admin,
         is_active: true,
       },
       create: {
         email: adminEmail,
         full_name: adminName,
         password_hash: passwordHash,
-        role: UserRole.channel_admin,
+        role: UserRole.global_admin,
         is_active: true,
         email_verified_at: new Date(),
       },
@@ -46,10 +48,18 @@ async function main() {
       },
     });
 
-    console.log(`[SEED] Channel Admin seeded successfully: ${adminEmail} (${adminUser.id})`);
+    console.log(`[SEED] Global Admin seeded successfully: ${adminEmail} (${adminUser.id})`);
   } else {
-    console.warn('[SEED] Warning: CHANNEL_ADMIN_EMAIL or CHANNEL_ADMIN_PASSWORD not set in environment.');
+    console.warn('[SEED] Warning: GLOBAL_ADMIN_EMAIL / GLOBAL_ADMIN_PASSWORD (or CHANNEL_ADMIN_*) not set in environment.');
   }
+
+  // 1b. ISO 3166 country reference rows (idempotent; existing rows, including
+  //     a Global Admin's active / inactive choice, are left untouched).
+  const countries = await prisma.country.createMany({
+    data: ISO_3166_COUNTRIES.map(([code, name]) => ({ id: countryIdForIso(code), iso_code: code, name })),
+    skipDuplicates: true,
+  });
+  console.log(`[SEED] Countries: ${countries.count} added (${ISO_3166_COUNTRIES.length} in reference list).`);
 
   // 2. Seed Standard Enablement Resources
   const standardResources = [

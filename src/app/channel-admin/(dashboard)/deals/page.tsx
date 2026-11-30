@@ -1,5 +1,6 @@
 import React from 'react';
-import { requireAdminSession } from '@/lib/auth/session';
+import { requireStaffSession } from '@/lib/auth/session';
+import { ScopedDealsView } from '@/components/hierarchy/scoped-records';
 import { prisma } from '@/lib/db';
 import { DealStatus, Prisma } from '@prisma/client';
 import { findMatchesForDeals } from '@/lib/utils/domain';
@@ -21,10 +22,15 @@ const dealInclude = {
 export default async function ChannelAdminDealsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string; status?: string; q?: string }>;
+  searchParams: Promise<{ id?: string; status?: string; q?: string; country?: string; distributor?: string; page?: string }>;
 }) {
-  await requireAdminSession();
-  const { id: selectedId, status: rawStatus, q: query } = await searchParams;
+  const staff = await requireStaffSession();
+  const params = await searchParams;
+  // Country managers get a read-only list limited to their countries.
+  if (!staff.isGlobalAdmin) {
+    return <ScopedDealsView staff={staff} params={params} />;
+  }
+  const { id: selectedId, status: rawStatus, q: query } = params;
   // `conflict` is the legacy name of the attention filter (stored flag only).
   const filterStatus = rawStatus === 'conflict' ? 'attention' : rawStatus;
   const needsAttention = filterStatus === 'attention';

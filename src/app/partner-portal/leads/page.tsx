@@ -2,17 +2,57 @@ import React from 'react';
 import Link from 'next/link';
 import { requirePartnerSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
-import { Inbox, Clock, AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Inbox, AlertTriangle, ArrowRight } from 'lucide-react';
 import { evaluateLeadSla } from '@/lib/utils/sla';
+import { redirect } from 'next/navigation';
+import { getPortalScope } from '@/lib/hierarchy/portal-context';
+import { leadScopeWhere } from '@/lib/hierarchy/scope';
+import { LeadsTabs, type LeadsView } from './leads-tabs';
+import { RegisteredLeadsTable } from './registered-leads';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PartnerLeadsPage() {
+export default async function PartnerLeadsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; q?: string; status?: string; page?: string }>;
+}) {
   const session = await requirePartnerSession();
   const orgId = session.partnerOrgId!;
+  const params = await searchParams;
+  const { scope, distributor } = await getPortalScope(session);
+  const isDistributor = Boolean(distributor);
+
+  // Distributors operate only inside an approved country.
+  if (isDistributor && !scope) {
+    redirect('/partner-portal/countries');
+  }
+
+  const view: LeadsView =
+    params.view === 'registered' || (params.view === 'network' && isDistributor) ? params.view : 'assigned';
+
+  const [assignedCount, registeredCount, networkCount] = await Promise.all([
+    prisma.leadAssignment.count({ where: { partner_organization_id: orgId } }),
+    prisma.lead.count({
+      where: scope?.kind === 'distributor' ? { owner_organization_id: orgId, country_id: scope.countryId } : { owner_organization_id: orgId },
+    }),
+    isDistributor && scope
+      ? prisma.lead.count({ where: { AND: [leadScopeWhere(scope), { NOT: { owner_organization_id: orgId } }] } })
+      : Promise.resolve(0),
+  ]);
+  const counts = { assigned: assignedCount, registered: registeredCount, network: networkCount };
+
+  if (view !== 'assigned' && scope) {
+    return (
+      <div className="space-y-6">
+        <LeadsTabs active={view} isDistributor={isDistributor} countryName={distributor?.activeCountry?.name} counts={counts} />
+        <RegisteredLeadsTable organizationId={orgId} scope={scope} view={view} params={params} />
+      </div>
+    );
+  }
 
   const assignments = await prisma.leadAssignment.findMany({
     where: { partner_organization_id: orgId },
@@ -27,17 +67,7 @@ export default async function PartnerLeadsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-            <Inbox className="h-6 w-6 text-cyan-400" />
-            <span>Assigned Inbound Leads</span>
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Enterprise customer prospects routed by OmniPriv Channel Operations. Respond within the 7-day SLA window.
-          </p>
-        </div>
-      </div>
+      <LeadsTabs active="assigned" isDistributor={isDistributor} countryName={distributor?.activeCountry?.name} counts={counts} />
 
       <Card>
         <CardContent className="pt-6">

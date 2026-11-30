@@ -1,12 +1,21 @@
 import React from 'react';
-import { requireAdminSession } from '@/lib/auth/session';
+import { requireStaffSession } from '@/lib/auth/session';
+import { ScopedLeadsView } from '@/components/hierarchy/scoped-records';
 import { prisma } from '@/lib/db';
 import { LeadManagementClient } from './lead-management-client';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ChannelAdminLeadsPage() {
-  await requireAdminSession();
+export default async function ChannelAdminLeadsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; country?: string; distributor?: string; status?: string; page?: string }>;
+}) {
+  const staff = await requireStaffSession();
+  // Country managers get a read-only list limited to their countries.
+  if (!staff.isGlobalAdmin) {
+    return <ScopedLeadsView staff={staff} params={await searchParams} />;
+  }
 
   const [leads, partners] = await Promise.all([
     prisma.lead.findMany({

@@ -50,6 +50,7 @@ This document tracks all completed phases, schema models, route implementations,
 | **Phase 26** | OmniPrive Organization License Management & Verification API (`/channel-admin/licenses`, `/api/licenses/verify`) | Completed | Added `ProductLicense` table (`product_licenses`) in Supabase, Channel Admin UI to generate/renew/revoke license keys bound to OmniPrive `org_id`, and authenticated `POST /api/licenses/verify` endpoint for OmniPrive's daily midnight cron |
 | **Phase 27** | RBAC gaps: partner-visible licenses, admin Support console SSO, live access checks, data-isolation audit | Completed (migration not yet applied) | Sign-up keeps instant activation (org `active`, no review gate). `requirePartnerSession` re-reads membership, user `is_active` and org status from the DB on every request; suspended orgs / removed or deactivated users only reach `/partner-portal/account-status`. `ProductLicense.partner_organization_id` + `/partner-portal/licenses` (masked keys, owner-only audited copy); admin `Support console` -> `/api/support-sso`. Apply `scripts/sql/license_partner_link.sql` (same as `prisma/migrations/20261113120000_license_partner_link`, additive column + index + FK only) before deploying. Destructive integration test now opt-in via `RUN_DB_INTEGRATION_TESTS=1`. |
 | **Phase 28** | Deal review: live duplicate & conflict matching | Completed (no schema change) | Pure matcher `src/lib/utils/deal-matching.ts` (same domain, related/sub-domain incl. naive 2-part suffixes, similar company name after legal-suffix stripping, contact email domain; duplicate = same partner, conflict = other partner; blocking = approved with active protection or closed-won <90 days on same/related domain) with unit tests. `findDealMatches` / `findMatchesForDeals` in `src/lib/utils/domain.ts` (candidates: pending, protected, won <90d; cap 2000). Submission flags new deal and matching pending deals (`conflict_detected` / `conflict_reason`, audit `deal.conflict_flagged`). Admin deals table badges + 'Needs attention' filter, drawer 'Possible duplicates & conflicts' panel, `deal-conflicts` page groups live pairs side by side. `approveDealAction` re-checks; blocking matches need `override=true` + decision reason (audit `deal.approval_override`). `declineDealAsDuplicateAction`. Partners see a neutral 'possible overlap' note (only their own references are named). |
+| **Phase 29** | Country-based distribution hierarchy: Global Admin rename, Country Managers, multi-country Distributors, partner approval under distributors, scoped leads / deals / reports, notifications, audit with country | Completed (SQL applied to Supabase 2026-11-30) | See section 13. `scripts/sql/country_distribution_hierarchy.sql` applied to production on 2026-11-30. 31 new unit tests + 13-step DB workflow test (opt-in) passing; `next build` passing. |
 
 ---
 
@@ -271,3 +272,90 @@ This document tracks all completed phases, schema models, route implementations,
 - **Invites**: new users get a "Set your password" link (`/reset-password?token=…&invite=1`); existing users get an "added to <Org>" email. If email isn't sent, the owner sees a copyable invite link. "Invite pending" + owner-only "Resend invite" (60 s cooldown) for invited members with no `team.invite_accepted` / `user.password_reset` / `user.authenticated` audit event.
 - **Forgot / reset**: `requestPasswordResetAction` (generic response, max 3/hour/user via `user.password_reset_requested` events); `/reset-password` validates the token server-side, `resetPasswordAction` re-verifies and compare-and-sets the hash, audits `team.invite_accepted` or `user.password_reset`, redirects to `/sign-in?reset=1` (success banner).
 - **Known limits**: sessions are stateless JWTs, so a reset does not sign out other existing sessions; unknown emails are not rate-limited (nothing is sent to them).
+
+## 13. Phase 29: Country-Based Distribution Hierarchy (Global Admin → Country Managers → Distributors → Partners / Leads)
+
+**Status: implemented, verified locally, and database upgrade applied to Supabase on 2026-11-30 (application code still to be deployed).** Built on top of the existing portal; nothing is rebuilt and no business data is deleted.
+
+### 13.1 Decisions
+
+- **Global Admin = the existing `channel_admin` role, renamed.** The Prisma enum value is now `global_admin` but is mapped (`@map("channel_admin")`) to the unchanged database value. Reason: the customer-support app shares this database and reads `users.role = 'channel_admin'` directly (`omnipriv-customer-support/customer-support/backend/lib/partner-identity.ts`), and live admin JWTs carry `channel_admin`. Sessions are normalized (`channel_admin` → `global_admin`) so existing admins stay signed in. All UI labels say "Global Admin". The `/channel-admin/*` URLs and audit `event_type` identifiers are kept so links, bookmarks, emails and history stay valid.
+- **Country Manager = new `UserRole.country_manager`** (internal staff). Created only by a Global Admin (invite email with a set-password link, reusing the team-invite token flow). Uses the existing `/channel-admin` console with a reduced navigation; every page and action re-reads its country assignments from the database.
+- **Distributor = a `PartnerOrganization` with `organization_type = distributor`.** One account / organization profile regardless of country count; team, company profile, sessions and deal registration are reused. Countries are a many-to-many `distributor_countries` table with an independent approval status per country.
+- **Partner → distributor link** lives on `partner_organizations` (`distributor_organization_id`, `country_id`, `affiliation_status`). A composite foreign key `(distributor_organization_id, country_id) → distributor_countries` makes an invalid partner/distributor/country combination impossible at the database level.
+- **Approval requests** are the `distributor_countries` rows (distributor approvals and country expansion requests) and the partner affiliation fields (partner approvals). Approval history is the audit trail (`audit_events`, now with `country_id`).
+
+### 13.2 Data model changes (migration `20261130120000_country_distribution_hierarchy`, additive only)
+
+- `UserRole` + `country_manager`; new enums `OrganizationType`, `CountryAssignmentStatus` (pending, under_review, awaiting_global_admin_approval, approved, rejected, suspended, revoked), `ApprovalStepStatus` (pending, approved, rejected, not_required), `PartnerAffiliationStatus` (pending, approved, rejected, suspended).
+- New tables: `countries` (ISO 3166-1 reference rows, Global Admin activates/deactivates), `country_manager_assignments` (unique user+country), `distributor_countries` (unique distributor+country; primary flag; overall status; country-manager step; Global Admin step; decided-by/at for each step; approved by/at; rejection and status reasons).
+- New nullable columns: `partner_organizations` (organization_type, country_id, distributor_organization_id, affiliation_*), `deal_registrations` (country_id, distributor_organization_id), `leads` (country_id, distributor_organization_id, owner_organization_id, created_by_user_id, assigned_to_user_id), `audit_events` (country_id). Indexes on every new filter column.
+- Existing rows are untouched: legacy partners stay direct OmniPriv partners (`organization_type = partner`, no distributor, `affiliation_status` NULL = full access as before).
+
+### 13.3 Workflows
+
+- **Distributor registration**: the public wizard gains "Partner / Distributor". A distributor picks a primary country and optional extra countries. Primary-country rows need the country manager only; additional countries are multi-country assignments and need the country manager and then the Global Admin (`awaiting_global_admin_approval`). Access to a country starts only at `approved`. Suspending one country leaves the others untouched; suspending the whole account is the existing org `status = suspended` (Global Admin only).
+- **Country managers** approve / reject / mark under review / suspend / reinstate only rows in their assigned countries. With no country manager for a country, the request goes to Global Admins. Global Admins can approve or reject any step (recorded as an override), revoke, add or remove a country assignment.
+- **Partner registration**: picks an operating country and then an approved distributor in that country (only active orgs with an `approved` row in that country are listed, and the server re-checks). The partner is created `affiliation_status = pending`, the distributor is notified, and the partner sees an "awaiting approval" status page until the distributor approves. Countries with no approved distributor keep the existing direct-to-OmniPriv registration.
+- **Leads / deals** carry country + distributor (+ owner organization and creator / assignee for leads). Distributors register leads directly and may route them to their own partners (existing assignment / SLA flow). Partners register their own leads under their distributor.
+- **Legacy records** are never auto-assigned. `/channel-admin/assignments` lists partners, deals and leads without a country / distributor, shows a name-match suggestion, and lets a Global Admin assign them (optionally cascading to that partner's unassigned deals and leads). Every assignment is audited.
+
+### 13.4 Visibility (enforced in server queries, not in the UI)
+
+| Role | Countries | Distributors | Partners | Leads / deals |
+|------|-----------|--------------|----------|---------------|
+| Global Admin | all | all | all | all |
+| Country Manager | assigned only | with a row in an assigned country (only those rows shown) | country in assigned | country in assigned |
+| Distributor | own rows | itself | `distributor_organization_id = self` in the selected approved country | own + its partners', selected approved country |
+| Partner | own | own distributor (name only) | itself | own (registered or assigned) |
+
+### 13.5 Routes added or changed
+
+- Console (Global Admin): `/channel-admin/countries`, `/channel-admin/countries/[countryId]`, `/channel-admin/country-managers`, `/channel-admin/assignments`; existing pages keep `requireAdminSession` (now Global Admin only).
+- Console (Global Admin + Country Manager): `/channel-admin` (role dashboards), `/channel-admin/distributors`, `/channel-admin/distributors/[distributorId]`, `/channel-admin/approvals`, `/channel-admin/reports` (+ `/reports/export` CSV), `/channel-admin/notifications`, `/channel-admin/partners` (+ detail), `/channel-admin/deals`, `/channel-admin/leads` (country managers get read-only scoped views).
+- Portal (distributors): `/partner-portal/countries`, `/partner-portal/network`, `/partner-portal/approvals`, `/partner-portal/reports` (+ `/reports/export` CSV); country selector in the top bar.
+- Portal (partners and distributors): `/partner-portal/notifications`, `/partner-portal/leads?view=registered|network`, `/partner-portal/leads/new`, `/partner-portal/leads/registered/[leadId]`; `/partner-portal/account-status` explains pending / rejected / suspended affiliation.
+- Public: `/sign-up` and `/partners/register` ask Partner vs Distributor, take the country from `countries`, list only approved distributors of that country.
+
+### 13.6 Security measures
+
+- Middleware routes by the (normalized) token role; every page and server action re-checks against the database: staff role + `is_active` + country assignments (`requireStaffSession`), partner membership + org status + affiliation (`requirePartnerSession`), distributor approved countries (`requireDistributorSession`).
+- All queries use the scope builders in `src/lib/hierarchy/scope.ts`; client filters only narrow (`narrowToCountry`). Country managers get identical "not found" answers for missing and out-of-scope records.
+- Approval decisions go through the pure state machines in `src/lib/hierarchy/approval-rules.ts`, then an optimistic-concurrency `updateMany` on the expected status (no double decisions), audit event (with `country_id`, before / after) and notifications in one transaction.
+- Database: composite FK partner → `(distributor, country)` assignment, CHECK constraints (distributor requires country; no self-distribution), unique `(distributor, country)` and `(user, country)`.
+- CSV exports are scoped, audited (`report.exported`) and protected against formula injection. Staff accounts cannot be invited into partner organizations.
+
+### 13.7 Verification
+
+- `npx tsc --noEmit`: clean. `next build`: all routes compile.
+- `npm test`: 105 passing (31 new in `src/tests/unit/hierarchy.test.ts`).
+- `src/tests/integration/hierarchy-workflow.test.ts` (opt-in, localhost only): 13 / 13 passing on a local PostgreSQL 18 copy built from the pre-change schema plus the upgrade script. Covers the Global Admin rename (stored value and old tokens), country manager creation and scope, multi-country approvals, per-country suspension, active-country selector, Global Admin override audit, partner registration gated by approved distributors, distributor-only partner approval, lead / deal stamping and scoping, country expansion, notification privacy, legacy partner assignment, and immediate country-manager deactivation.
+- Upgrade path: the SQL script applied twice to a database with legacy rows: idempotent, legacy rows untouched and unassigned, `prisma migrate diff` against the new schema is empty.
+- HTTP smoke test of every new / changed route for each role (Global Admin, Country Manager, two distributors, approved / pending / legacy partners, anonymous): expected 200s and redirects, no server errors.
+
+### 13.8 Known limits / follow-ups
+
+- Supabase was upgraded on 2026-11-30 with `scripts/sql/country_distribution_hierarchy.sql` (psql, autocommit): exit 0, row counts unchanged, `prisma migrate diff` against the new schema shows only the pre-existing unmanaged `_migrations` table. Schema snapshot, before/after row counts and a tested rollback script are in `../db-backups/pre-hierarchy-2026-11-30/`. `prisma/migrations` never matched production (tables were created with `db push`), so keep using SQL scripts, not `prisma migrate deploy`, on production.
+- Deal approval itself stays with Global Admins (unchanged); country managers see deals read-only.
+- Distributor partner approvals and country requests are limited to organization owners.
+- Existing lint errors in untouched files (`api/licenses/verify/route.ts`, `campaigns/create-campaign-form.tsx`, `support-tickets/page.tsx`) are unchanged.
+
+## 14. Supabase Data API lock-down (2026-11-30)
+
+- Supabase flagged `rls_disabled_in_public` and `sensitive_columns_exposed` for project `kyklhqxicvllwxuhudib`: all 31 `public` tables had RLS off and full `anon` / `authenticated` privileges, so `users.password_hash` and `product_licenses.license_key` were readable and writable through the Data API.
+- Neither the portal nor the customer-support app uses the Data API (both connect directly as `postgres`, the table owner with BYPASSRLS), so `scripts/sql/lock_down_public_api.sql` enables RLS on every public table (no policies), revokes `anon` / `authenticated` privileges, and removes them from `postgres`'s default privileges for future tables. Idempotent.
+- Applied to production on 2026-11-30: RLS on 31 / 31 tables, 0 API-role grants left; `anon` and `authenticated` get `permission denied` on read, write and delete; `postgres` and `service_role` unaffected. Before / after state and a rollback script: `../db-backups/pre-rls-2026-11-30/`.
+- Re-run the script after creating new tables. If a future feature needs the Data API, add explicit RLS policies and grants for just that table.
+- The `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env` is no longer valid (the API answers 401) and is not used by any code.
+
+## 15. UI / UX pass on the hierarchy screens (2026-11-30)
+
+Reviewed every new screen as Global Admin and distributor, at desktop and 375 px phone width, light and dark themes, then fixed:
+
+- Distributor **Countries** is now one card per country with an approval tracker (Country manager → Global Admin → Access), a plain-language "what happens next", the reason when rejected / suspended, and one-click "Work in <country>" / "Request again".
+- Console approval columns replaced by the same compact tracker (`ApprovalPath`) on Approvals and the distributor page; approval history uses plain-language badges (`ApprovalEventBadge`) with one row per decision and an "Override" tag.
+- Shared `TabNav` (no stray scrollbar from the active underline) for Approvals, Unassigned Records and Leads; lead tabs show counts.
+- Tables: first column stays pinned on narrow screens; Partner Network and lead tables trimmed so nothing is clipped; references never break; emails wrap cleanly.
+- Console Countries sorts by activity and has a coverage filter plus a "in use without a country manager" chip; such rows show an amber "None".
+- Distributor country selector moves into the navigation drawer on phones (the top bar keeps the logo visible).
+- Verified: no server or browser console errors; 105 unit tests, 13 workflow tests and `next build` pass.

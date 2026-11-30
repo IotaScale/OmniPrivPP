@@ -15,7 +15,7 @@ import {
 } from '@/lib/utils/admin-delete-guards';
 
 /*
- * Channel Admin delete actions.
+ * Global Admin delete actions.
  *
  * Every action: requireAdminSession() first, zod-validates the id, runs in one
  * transaction, records an AuditEvent and revalidates the affected pages.
@@ -324,9 +324,18 @@ export async function deletePartnerOrganizationAction(
         throw new DeleteBlockedError(`Type "${org.display_name}" exactly to confirm the deletion.`);
       }
 
+      // A distributor's partners point at it (and at its country assignments);
+      // they must be reassigned or removed first so no partner is orphaned.
+      const networkPartners = await tx.partnerOrganization.count({ where: { distributor_organization_id: id } });
+      if (networkPartners > 0) {
+        throw new DeleteBlockedError(
+          `${org.display_name} is the distributor of ${networkPartners} partner organization${networkPartners === 1 ? '' : 's'}. Reassign them (Unassigned Records / partner page) or suspend this distributor instead.`
+        );
+      }
+
       // Which members lose their account along with the organization?
       const candidateIds = org.memberships
-        .filter((m) => m.user.role !== 'channel_admin' && m.user._count.memberships <= 1)
+        .filter((m) => m.user.role === 'partner_user' && m.user._count.memberships <= 1)
         .map((m) => m.user_id);
 
       const externalRefs = new Set<string>();
@@ -401,7 +410,7 @@ export async function deletePartnerOrganizationAction(
       const deletedUsers =
         deleteUserIds.length > 0
           ? await tx.user.deleteMany({
-              where: { id: { in: deleteUserIds }, role: { not: 'channel_admin' } },
+              where: { id: { in: deleteUserIds }, role: 'partner_user' },
             })
           : { count: 0 };
 

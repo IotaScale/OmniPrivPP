@@ -1,5 +1,6 @@
 import React from 'react';
-import { requireAdminSession } from '@/lib/auth/session';
+import Link from 'next/link';
+import { requireStaffSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { signOutAction } from '@/lib/actions/auth';
 import {
@@ -14,108 +15,128 @@ import {
   Headphones,
   Key,
   LifeBuoy,
+  Globe2,
+  UserCog,
+  Network,
+  ClipboardCheck,
+  BarChart3,
+  Link2,
+  Bell,
 } from 'lucide-react';
 import { DealStatus, LeadAcceptanceStatus } from '@prisma/client';
 import { SUPPORT_SSO_PATH } from '@/lib/auth/support-sso-path';
+import { ROLE_LABELS } from '@/lib/auth/roles';
+import { staffNotificationWhere } from '@/lib/notifications';
 import { OmniPrivLogo } from '@/components/ui/omnipriv-logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { AdminNav } from './admin-nav';
 
 export const dynamic = 'force-dynamic';
 
+type NavLink = {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+  external?: boolean;
+};
+
+const badge = (n: number) => (n > 0 ? n : undefined);
+
 export default async function ChannelAdminDashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await requireAdminSession();
+  const staff = await requireStaffSession();
+  const { session, isGlobalAdmin, countryIds } = staff;
 
-  // Query live counts for badges
-  const [
-    dealsReviewCount,
-    conflictsCount,
-    leadsPendingCount,
-    requestsPendingCount,
-    jbpPendingCount,
-    supportTicketsCount,
-  ] = await Promise.all([
-    prisma.dealRegistration.count({
-      where: { status: DealStatus.awaiting_approval },
-    }),
-    prisma.dealRegistration.count({
-      where: { conflict_detected: true, status: DealStatus.awaiting_approval },
-    }),
-    prisma.leadAssignment.count({
-      where: { partner_acceptance_status: LeadAcceptanceStatus.pending },
-    }),
-    prisma.commercialRequest.count({
-      where: { status: 'submitted' },
-    }),
-    prisma.jointBusinessPlan.count({
-      where: { status: 'submitted' },
-    }),
-    prisma.supportTicket.count({
-      where: { status: { in: ['open', 'in_progress', 'awaiting_partner'] } },
-    }),
-  ]);
+  const unreadCount = await prisma.notification.count({
+    where: { AND: [staffNotificationWhere(session.userId, isGlobalAdmin), { is_read: false }] },
+  });
 
-  const navLinks = [
-    { label: 'Overview', href: '/channel-admin', icon: LayoutDashboard },
-    { label: 'Partners', href: '/channel-admin/partners', icon: Building2 },
-    { label: 'Licenses', href: '/channel-admin/licenses', icon: Key },
-    {
-      label: 'Deals',
-      href: '/channel-admin/deals',
-      icon: FileCheck2,
-      badge: dealsReviewCount > 0 ? dealsReviewCount : undefined,
-    },
-    {
-      label: 'Conflicts',
-      href: '/channel-admin/deal-conflicts',
-      icon: ShieldAlert,
-      badge: conflictsCount > 0 ? conflictsCount : undefined,
-    },
-    {
-      label: 'Leads',
-      href: '/channel-admin/leads',
-      icon: Inbox,
-      badge: leadsPendingCount > 0 ? leadsPendingCount : undefined,
-    },
-    {
-      label: 'Requests',
-      href: '/channel-admin/commercial-requests',
-      icon: ScrollText,
-      badge: requestsPendingCount > 0 ? requestsPendingCount : undefined,
-    },
-    { label: 'Renewals', href: '/channel-admin/renewals', icon: RefreshCw },
-    // Hidden from the admin nav for now (pages still exist at their URLs):
-    // { label: 'Programs', href: '/channel-admin/programs', icon: Building2 },
-    // { label: 'Resources', href: '/channel-admin/resources', icon: ScrollText },
-    // { label: 'Learning', href: '/channel-admin/learning', icon: ScrollText },
-    // { label: 'Campaigns', href: '/channel-admin/campaigns', icon: ScrollText },
-    // { label: 'Events', href: '/channel-admin/events', icon: ScrollText },
-    {
-      label: 'JBP',
-      href: '/channel-admin/jbp',
-      icon: ScrollText,
-      badge: jbpPendingCount > 0 ? jbpPendingCount : undefined,
-    },
-    {
-      label: 'Support Tickets',
-      href: '/channel-admin/support-tickets',
-      icon: Headphones,
-      badge: supportTicketsCount > 0 ? supportTicketsCount : undefined,
-    },
-    { label: 'Audit Log', href: '/channel-admin/audit-log', icon: ScrollText },
-    // Route handler that signs the admin in to the support console (SSO);
-    // rendered as a plain <a> so the browser follows the redirect.
-    { label: 'Support console', href: SUPPORT_SSO_PATH, icon: LifeBuoy, external: true },
-  ];
+  let navLinks: NavLink[];
+  let scopeLabel: string | null = null;
+
+  if (isGlobalAdmin) {
+    // Query live counts for badges
+    const [
+      dealsReviewCount,
+      conflictsCount,
+      leadsPendingCount,
+      requestsPendingCount,
+      jbpPendingCount,
+      supportTicketsCount,
+      approvalsCount,
+      unassignedPartners,
+    ] = await Promise.all([
+      prisma.dealRegistration.count({ where: { status: DealStatus.awaiting_approval } }),
+      prisma.dealRegistration.count({ where: { conflict_detected: true, status: DealStatus.awaiting_approval } }),
+      prisma.leadAssignment.count({ where: { partner_acceptance_status: LeadAcceptanceStatus.pending } }),
+      prisma.commercialRequest.count({ where: { status: 'submitted' } }),
+      prisma.jointBusinessPlan.count({ where: { status: 'submitted' } }),
+      prisma.supportTicket.count({ where: { status: { in: ['open', 'in_progress', 'awaiting_partner'] } } }),
+      prisma.distributorCountry.count({
+        where: { status: { in: ['pending', 'under_review', 'awaiting_global_admin_approval'] } },
+      }),
+      prisma.partnerOrganization.count({ where: { country_id: null } }),
+    ]);
+
+    navLinks = [
+      { label: 'Overview', href: '/channel-admin', icon: LayoutDashboard },
+      { label: 'Countries', href: '/channel-admin/countries', icon: Globe2 },
+      { label: 'Country Managers', href: '/channel-admin/country-managers', icon: UserCog },
+      { label: 'Distributors', href: '/channel-admin/distributors', icon: Network },
+      { label: 'Partners', href: '/channel-admin/partners', icon: Building2 },
+      { label: 'Approvals', href: '/channel-admin/approvals', icon: ClipboardCheck, badge: badge(approvalsCount) },
+      { label: 'Licenses', href: '/channel-admin/licenses', icon: Key },
+      { label: 'Deals', href: '/channel-admin/deals', icon: FileCheck2, badge: badge(dealsReviewCount) },
+      { label: 'Conflicts', href: '/channel-admin/deal-conflicts', icon: ShieldAlert, badge: badge(conflictsCount) },
+      { label: 'Leads', href: '/channel-admin/leads', icon: Inbox, badge: badge(leadsPendingCount) },
+      { label: 'Requests', href: '/channel-admin/commercial-requests', icon: ScrollText, badge: badge(requestsPendingCount) },
+      { label: 'Renewals', href: '/channel-admin/renewals', icon: RefreshCw },
+      // Hidden from the admin nav for now (pages still exist at their URLs):
+      // { label: 'Programs', href: '/channel-admin/programs', icon: Building2 },
+      // { label: 'Resources', href: '/channel-admin/resources', icon: ScrollText },
+      // { label: 'Learning', href: '/channel-admin/learning', icon: ScrollText },
+      // { label: 'Campaigns', href: '/channel-admin/campaigns', icon: ScrollText },
+      // { label: 'Events', href: '/channel-admin/events', icon: ScrollText },
+      { label: 'JBP', href: '/channel-admin/jbp', icon: ScrollText, badge: badge(jbpPendingCount) },
+      { label: 'Reports', href: '/channel-admin/reports', icon: BarChart3 },
+      { label: 'Assignments', href: '/channel-admin/assignments', icon: Link2, badge: badge(unassignedPartners) },
+      { label: 'Support Tickets', href: '/channel-admin/support-tickets', icon: Headphones, badge: badge(supportTicketsCount) },
+      { label: 'Audit Log', href: '/channel-admin/audit-log', icon: ScrollText },
+      // Route handler that signs the admin in to the support console (SSO);
+      // rendered as a plain <a> so the browser follows the redirect.
+      { label: 'Support console', href: SUPPORT_SSO_PATH, icon: LifeBuoy, external: true },
+    ];
+  } else {
+    // Country manager: only their countries, only their sections.
+    const [approvalsCount, countries] = await Promise.all([
+      prisma.distributorCountry.count({
+        where: { country_id: { in: countryIds }, status: { in: ['pending', 'under_review'] } },
+      }),
+      prisma.country.findMany({ where: { id: { in: countryIds } }, select: { name: true }, orderBy: { name: 'asc' } }),
+    ]);
+    scopeLabel = countries.length > 0 ? countries.map((c) => c.name).join(', ') : 'No countries assigned';
+
+    navLinks = [
+      { label: 'Dashboard', href: '/channel-admin', icon: LayoutDashboard },
+      { label: 'Distributors', href: '/channel-admin/distributors', icon: Network },
+      { label: 'Partners', href: '/channel-admin/partners', icon: Building2 },
+      { label: 'Approvals', href: '/channel-admin/approvals', icon: ClipboardCheck, badge: badge(approvalsCount) },
+      { label: 'Leads', href: '/channel-admin/leads', icon: Inbox },
+      { label: 'Deals', href: '/channel-admin/deals', icon: FileCheck2 },
+      { label: 'Reports', href: '/channel-admin/reports', icon: BarChart3 },
+    ];
+  }
 
   const navItems = navLinks.map(({ icon: Icon, ...link }) => ({
     ...link,
     icon: <Icon className="h-4 w-4" />,
   }));
+
+  const roleLabel = ROLE_LABELS[session.role];
 
   return (
     <div className="min-h-dvh bg-page text-ink-soft flex flex-col">
@@ -125,10 +146,27 @@ export default async function ChannelAdminDashboardLayout({
           <OmniPrivLogo variant="admin" href="/channel-admin" priority />
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden md:flex flex-col text-right leading-tight">
+            <div className="hidden md:flex flex-col text-right leading-tight min-w-0">
               <span className="text-[0.8125rem] font-semibold text-ink">{session.fullName}</span>
-              <span className="text-[0.6875rem] font-mono uppercase tracking-[0.08em] text-brand-ink">Channel Admin</span>
+              <span className="text-[0.6875rem] font-mono uppercase tracking-[0.08em] text-brand-ink truncate max-w-[16rem]" title={scopeLabel ?? undefined}>
+                {roleLabel}
+                {scopeLabel ? ` · ${scopeLabel}` : ''}
+              </span>
             </div>
+
+            <Link
+              href="/channel-admin/notifications"
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-line-strong text-ink-muted hover:text-brand-ink hover:border-brand/40 hover:bg-brand/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              title="Notifications"
+              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 inline-flex items-center justify-center rounded-full bg-brand text-on-brand text-[0.625rem] font-bold ring-2 ring-surface">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </Link>
 
             <ThemeToggle />
 
@@ -147,7 +185,7 @@ export default async function ChannelAdminDashboardLayout({
 
         {/* Console Navigation Tabs */}
         <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-6">
-          <AdminNav links={navItems} />
+          <AdminNav links={navItems} label={isGlobalAdmin ? 'Global admin' : 'Country manager'} />
         </div>
       </header>
 

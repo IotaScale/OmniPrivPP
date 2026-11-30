@@ -23,7 +23,7 @@ const GENERIC_RESET_MESSAGE =
 
 /**
  * Start a password reset. Always returns the same message (no account
- * enumeration). Works for partner users and Channel Admins alike.
+ * enumeration). Works for partner users and Global Admins alike.
  */
 export async function requestPasswordResetAction(email: string): Promise<{ success: true; message: string }> {
   const parsed = z.string().trim().toLowerCase().email().max(320).safeParse(email);

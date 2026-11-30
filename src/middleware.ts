@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
 import { SUPPORT_SSO_PATH } from '@/lib/auth/support-sso-path';
+import { countryManagerCanOpen, homePathForRole, isStaffRole, normalizeRole } from '@/lib/auth/roles';
 
 const SESSION_COOKIE_NAME = 'omnipriv_pp_session';
 
@@ -17,6 +18,11 @@ function getSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
+/*
+ * First line of defence only: it routes by the role in the signed token.
+ * Every page and server action re-checks the user, role, organization and
+ * country assignments against the database.
+ */
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -34,37 +40,46 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 1. Channel Admin routes boundary
+  // Tokens issued before the Global Admin rename carry 'channel_admin'.
+  const role = sessionPayload ? normalizeRole(sessionPayload.role) : null;
+  const isStaff = isStaffRole(role);
+
+  // 1. Internal console boundary (Global Admins and Country Managers)
   if (pathname.startsWith('/channel-admin')) {
     // Allow public access to login and 403 screen
     if (
       pathname === '/channel-admin/login' ||
       pathname === '/channel-admin/access-denied'
     ) {
-      if (sessionPayload && sessionPayload.role === 'channel_admin' && pathname === '/channel-admin/login') {
+      if (isStaff && pathname === '/channel-admin/login') {
         return NextResponse.redirect(new URL('/channel-admin', request.url));
       }
       return NextResponse.next();
     }
 
-    if (!sessionPayload) {
+    if (!role) {
       return NextResponse.redirect(new URL('/channel-admin/login', request.url));
     }
 
-    if (sessionPayload.role !== 'channel_admin') {
+    if (!isStaff) {
+      return NextResponse.redirect(new URL('/channel-admin/access-denied', request.url));
+    }
+
+    // Country managers only see their sections; the rest is Global Admin only.
+    if (role === 'country_manager' && !countryManagerCanOpen(pathname)) {
       return NextResponse.redirect(new URL('/channel-admin/access-denied', request.url));
     }
 
     return NextResponse.next();
   }
 
-  // 2. Partner Portal routes boundary
+  // 2. Partner Portal routes boundary (partners and distributors)
   if (pathname.startsWith('/partner-portal')) {
-    if (!sessionPayload) {
+    if (!role) {
       return NextResponse.redirect(new URL('/sign-in', request.url));
     }
 
-    if (sessionPayload.role === 'channel_admin') {
+    if (isStaff) {
       return NextResponse.redirect(new URL('/channel-admin', request.url));
     }
 
@@ -73,28 +88,23 @@ export async function middleware(request: NextRequest) {
 
   // 3. Auth pages (sign-in, sign-up) for already logged-in users
   if (pathname === '/sign-in' || pathname === '/sign-up') {
-    if (sessionPayload) {
+    if (role) {
       const next = request.nextUrl.searchParams.get('next');
       if (
-        sessionPayload.role === 'partner_user' &&
+        role === 'partner_user' &&
         next &&
         (next === SUPPORT_SSO_PATH || next.startsWith(`${SUPPORT_SSO_PATH}?`))
       ) {
         return NextResponse.redirect(new URL(next, request.url));
       }
-      if (sessionPayload.role === 'channel_admin') {
-        return NextResponse.redirect(new URL('/channel-admin', request.url));
-      }
-      return NextResponse.redirect(new URL('/partner-portal', request.url));
+      return NextResponse.redirect(new URL(homePathForRole(role), request.url));
     }
   }
 
   // 4. Root path redirect
   if (pathname === '/') {
-    if (sessionPayload) {
-      return NextResponse.redirect(
-        new URL(sessionPayload.role === 'channel_admin' ? '/channel-admin' : '/partner-portal', request.url)
-      );
+    if (role) {
+      return NextResponse.redirect(new URL(homePathForRole(role), request.url));
     }
     return NextResponse.redirect(new URL('/sign-in', request.url));
   }

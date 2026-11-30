@@ -33,14 +33,14 @@ describe.skipIf(!runDbIntegration)('OmniPriv Channel Partner Integration Flows',
     await prisma.partnerOrganization.deleteMany();
     await prisma.user.deleteMany({ where: { email: { contains: 'test-flow-' } } });
 
-    // Seed test Channel Admin
+    // Seed test Global Admin
     const adminHash = await hashPassword('AdminPass123!');
     const admin = await prisma.user.create({
       data: {
         email: 'test-flow-admin@omnipriv.internal',
         full_name: 'OmniPriv Operations Admin',
         password_hash: adminHash,
-        role: UserRole.channel_admin,
+        role: UserRole.global_admin,
       },
     });
     adminUserId = admin.id;
@@ -184,7 +184,7 @@ describe.skipIf(!runDbIntegration)('OmniPriv Channel Partner Integration Flows',
     expect(conflictForPartnerB.isSamePartner).toBe(false);
   });
 
-  it('Flow 3: Channel Admin approves deal registration and grants 90-day protection', async () => {
+  it('Flow 3: Global Admin approves deal registration and grants 90-day protection', async () => {
     const deal = await prisma.dealRegistration.findFirst({
       where: { partner_organization_id: partnerOrgAId },
     });
@@ -229,7 +229,7 @@ describe.skipIf(!runDbIntegration)('OmniPriv Channel Partner Integration Flows',
       membershipRole: MembershipRole.partner_owner,
     };
     const adminContext = {
-      role: UserRole.channel_admin,
+      role: UserRole.global_admin,
     };
 
     // Partner A can view Deal A
@@ -239,7 +239,7 @@ describe.skipIf(!runDbIntegration)('OmniPriv Channel Partner Integration Flows',
     // Admin can view all
     expect(canViewDeal(adminContext, partnerOrgAId)).toBe(true);
 
-    // Partner users cannot access Channel Admin console
+    // Partner users cannot access Global Admin console
     expect(canAccessChannelAdmin(partnerUserAContext)).toBe(false);
     expect(canAccessChannelAdmin(partnerUserBContext)).toBe(false);
     expect(canAccessChannelAdmin(adminContext)).toBe(true);

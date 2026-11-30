@@ -1,7 +1,9 @@
 import React from 'react';
 import { getSession } from '@/lib/auth/session';
+import { homePathForRole } from '@/lib/auth/roles';
 import { redirect } from 'next/navigation';
 import { PartnerSignupWizard } from '@/app/sign-up/partner-signup-wizard';
+import { loadRegistrationOptions } from '@/lib/hierarchy/registration';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,12 +11,8 @@ export default async function PartnersRegisterPage() {
   const session = await getSession();
 
   if (session) {
-    if (session.role === 'channel_admin') {
-      redirect('/channel-admin');
-    } else {
-      redirect('/partner-portal');
-    }
+    redirect(homePathForRole(session.role));
   }
 
-  return <PartnerSignupWizard />;
+  return <PartnerSignupWizard options={await loadRegistrationOptions()} />;
 }

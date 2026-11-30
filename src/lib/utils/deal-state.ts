@@ -26,17 +26,17 @@ export interface UserContext {
 }
 
 /**
- * Checks if user is permitted to perform channel admin operations.
+ * Checks if user is permitted to perform Global Admin operations.
  */
 export function canAccessChannelAdmin(user: UserContext): boolean {
-  return user.role === UserRole.channel_admin;
+  return user.role === UserRole.global_admin;
 }
 
 /**
  * Checks if user can manage organization team members.
  */
 export function canManageTeam(user: UserContext, targetOrgId: string): boolean {
-  if (user.role === UserRole.channel_admin) return true;
+  if (user.role === UserRole.global_admin) return true;
   return (
     user.partnerOrgId === targetOrgId &&
     user.membershipRole === MembershipRole.partner_owner
@@ -47,17 +47,17 @@ export function canManageTeam(user: UserContext, targetOrgId: string): boolean {
  * Checks if user can view deal details.
  */
 export function canViewDeal(user: UserContext, dealPartnerOrgId: string): boolean {
-  if (user.role === UserRole.channel_admin) return true;
+  if (user.role === UserRole.global_admin) return true;
   return user.partnerOrgId === dealPartnerOrgId;
 }
 
 /**
  * Checks if user can modify a deal.
  * Partners can only modify their own deals when they are in 'draft' status.
- * Channel admins can modify during review/approval.
+ * Global Admins can modify during review/approval.
  */
 export function canModifyDeal(user: UserContext, dealPartnerOrgId: string, status: DealStatus): boolean {
-  if (user.role === UserRole.channel_admin) return true;
+  if (user.role === UserRole.global_admin) return true;
   if (user.partnerOrgId !== dealPartnerOrgId) return false;
   return status === DealStatus.draft;
 }

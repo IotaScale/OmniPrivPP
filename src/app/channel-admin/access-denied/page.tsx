@@ -1,10 +1,35 @@
 import React from 'react';
 import Link from 'next/link';
-import { ShieldAlert, ArrowLeft, Lock } from 'lucide-react';
+import { ShieldAlert, ArrowLeft, Lock, LogOut } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { AuthShell, authCardClass } from '@/components/ui/auth-shell';
+import { getSession } from '@/lib/auth/session';
+import { signOutAction } from '@/lib/actions/auth';
 
-export default function AccessDeniedPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function AccessDeniedPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reason?: string }>;
+}) {
+  const [{ reason }, session] = await Promise.all([searchParams, getSession()]);
+  const inactive = reason === 'inactive';
+  const isCountryManager = session?.role === 'country_manager' && !inactive;
+  const isStaff = session && session.role !== 'partner_user';
+
+  const heading = inactive
+    ? 'Console access is no longer active'
+    : isCountryManager
+      ? 'Global Admin section'
+      : 'Admin console access denied';
+
+  const body = inactive
+    ? 'Your OmniPriv staff account was deactivated or its role changed. Sign out and contact a Global Admin if you believe this is a mistake.'
+    : isCountryManager
+      ? 'This part of the console is limited to Global Admins. As a Country Manager you can use the dashboard, distributors, partners, approvals, leads, deals and reports for your assigned countries.'
+      : 'The OmniPriv administration console is restricted to authorized OmniPriv staff (Global Admins and Country Managers). Partner and distributor accounts use the Partner Portal workspace.';
+
   return (
     <AuthShell>
       <div className={`${authCardClass} text-center space-y-6`}>
@@ -17,19 +42,29 @@ export default function AccessDeniedPage() {
             <Lock className="h-3 w-3" />
             403 Security Boundary Enforced
           </div>
-          <h1 className="font-heading text-[1.5rem] font-bold tracking-[-0.03em] text-ink">
-            Channel Admin access denied
-          </h1>
-          <p className="text-[0.875rem] text-ink-muted leading-relaxed">
-            The Channel Admin console is restricted exclusively to authorized OmniPriv internal operations personnel. Partner user accounts are isolated to the Partner Portal workspace.
-          </p>
+          <h1 className="font-heading text-[1.5rem] font-bold tracking-[-0.03em] text-ink">{heading}</h1>
+          <p className="text-[0.875rem] text-ink-muted leading-relaxed">{body}</p>
         </div>
 
         <div className="pt-5 border-t border-line flex flex-col gap-3">
-          <Link href="/partner-portal" className={buttonVariants({ variant: 'primary', size: 'lg', className: 'w-full' })}>
-            <ArrowLeft className="h-4 w-4" />
-            <span>Return to Partner Portal</span>
-          </Link>
+          {isCountryManager ? (
+            <Link href="/channel-admin" className={buttonVariants({ variant: 'primary', size: 'lg', className: 'w-full' })}>
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back to your dashboard</span>
+            </Link>
+          ) : inactive || isStaff ? (
+            <form action={signOutAction}>
+              <button type="submit" className={buttonVariants({ variant: 'primary', size: 'lg', className: 'w-full' })}>
+                <LogOut className="h-4 w-4" />
+                <span>Sign out</span>
+              </button>
+            </form>
+          ) : (
+            <Link href="/partner-portal" className={buttonVariants({ variant: 'primary', size: 'lg', className: 'w-full' })}>
+              <ArrowLeft className="h-4 w-4" />
+              <span>Return to Partner Portal</span>
+            </Link>
+          )}
           <Link href="/sign-in" className="text-[0.8125rem] text-ink-muted hover:text-brand-ink transition-colors">
             Sign in with a different account
           </Link>

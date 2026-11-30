@@ -1,6 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
-import { requireAdminSession } from '@/lib/auth/session';
+import { requireStaffSession } from '@/lib/auth/session';
+import { CountryManagerPartnerView } from './country-manager-view';
+import { PartnerHierarchyCard } from './hierarchy-card';
 import { prisma } from '@/lib/db';
 import { updatePartnerTierAction } from '@/lib/actions/admin-ops';
 import { deletePartnerOrganizationAction, deletePartnerUserAction } from '@/lib/actions/admin-delete';
@@ -22,8 +24,12 @@ export default async function AdminPartnerDetailPage({
 }: {
   params: Promise<{ partnerId: string }>;
 }) {
-  const session = await requireAdminSession();
+  const staff = await requireStaffSession();
   const { partnerId } = await params;
+  if (!staff.isGlobalAdmin) {
+    return <CountryManagerPartnerView staff={staff} partnerId={partnerId} />;
+  }
+  const session = staff.session;
 
   const partner = await prisma.partnerOrganization.findUnique({
     where: { id: partnerId },
@@ -99,7 +105,7 @@ export default async function AdminPartnerDetailPage({
   const ownerCountByOrg = new Map(ownerGroups.map((g) => [g.partner_organization_id, g._count._all]));
 
   const usersDeletedWithOrg = partner.memberships.filter(
-    (m) => m.user.role !== 'channel_admin' && m.user.memberships.length <= 1
+    (m) => m.user.role === 'partner_user' && m.user.memberships.length <= 1
   ).length;
 
   return (
@@ -170,6 +176,7 @@ export default async function AdminPartnerDetailPage({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Tier & Partner Manager Management */}
         <div className="lg:col-span-5 space-y-6">
+          <PartnerHierarchyCard partnerId={partner.id} />
           <Card>
             <CardHeader>
               <CardTitle className="text-sm flex items-center gap-2">

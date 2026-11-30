@@ -1,7 +1,8 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { LogOut, Mail, ShieldAlert, UserX } from 'lucide-react';
+import { Hourglass, LogOut, Mail, ShieldAlert, UserX } from 'lucide-react';
+import { AffiliationStatusBadge } from '@/components/hierarchy/ui';
 import { requirePartnerSessionAnyStatus } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { signOutAction } from '@/lib/actions/auth';
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
 
 const CHANNEL_CONTACT_EMAIL = 'channel@omnipriv.com';
 
-type StatusKey = 'suspended' | 'no_access';
+type StatusKey = 'suspended' | 'no_access' | 'pending_approval' | 'approval_rejected' | 'affiliation_suspended';
 
 const STATUS_COPY: Record<
   StatusKey,
@@ -35,7 +36,27 @@ const STATUS_COPY: Record<
     icon: UserX,
     tone: 'bg-surface-hover border-line-strong text-ink-muted',
   },
+  pending_approval: {
+    title: 'Your registration is waiting for approval',
+    body: 'Your distributor reviews new partner registrations. You will receive an email and full workspace access as soon as they approve your organization.',
+    icon: Hourglass,
+    tone: 'bg-amber-500/10 border-amber-500/30 text-amber-400',
+  },
+  approval_rejected: {
+    title: 'Your registration was not approved',
+    body: 'Your distributor did not approve this registration. Contact them or the OmniPriv channel team if you believe this is a mistake.',
+    icon: ShieldAlert,
+    tone: 'bg-rose-500/10 border-rose-500/30 text-rose-400',
+  },
+  affiliation_suspended: {
+    title: 'Your partner access is suspended',
+    body: 'Your distributor suspended your organization’s access. Contact them or the OmniPriv channel team to resolve it.',
+    icon: ShieldAlert,
+    tone: 'bg-rose-500/10 border-rose-500/30 text-rose-400',
+  },
 };
+
+const AFFILIATION_REASONS: StatusKey[] = ['pending_approval', 'approval_rejected', 'affiliation_suspended'];
 
 function formatDate(date: Date) {
   return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
@@ -49,15 +70,25 @@ export default async function AccountStatusPage() {
     redirect('/partner-portal');
   }
 
+  const isAffiliation = AFFILIATION_REASONS.includes(decision.reason as StatusKey);
   const org =
-    decision.reason === 'suspended'
+    decision.reason === 'suspended' || isAffiliation
       ? await prisma.partnerOrganization.findUnique({
           where: { id: session.partnerOrgId },
-          select: { legal_name: true, status: true, created_at: true },
+          select: {
+            legal_name: true,
+            status: true,
+            created_at: true,
+            affiliation_status: true,
+            affiliation_rejection_reason: true,
+            affiliation_requested_at: true,
+            operating_country: { select: { name: true } },
+            distributor: { select: { display_name: true } },
+          },
         })
       : null;
 
-  const statusKey: StatusKey = org ? 'suspended' : 'no_access';
+  const statusKey: StatusKey = !org ? 'no_access' : isAffiliation ? (decision.reason as StatusKey) : 'suspended';
   const copy = STATUS_COPY[statusKey];
   const Icon = copy.icon;
 
@@ -92,9 +123,31 @@ export default async function AccountStatusPage() {
             <div className="bg-surface px-4 py-3">
               <dt className="text-[0.75rem] text-ink-subtle">Status</dt>
               <dd className="mt-1">
-                <OrgStatusBadge status={org.status} />
+                {isAffiliation && org.affiliation_status ? (
+                  <AffiliationStatusBadge status={org.affiliation_status} />
+                ) : (
+                  <OrgStatusBadge status={org.status} />
+                )}
               </dd>
             </div>
+            {isAffiliation && (
+              <>
+                <div className="bg-surface px-4 py-3">
+                  <dt className="text-[0.75rem] text-ink-subtle">Distributor</dt>
+                  <dd className="mt-0.5 text-[0.9375rem] text-ink">{org.distributor?.display_name ?? '—'}</dd>
+                </div>
+                <div className="bg-surface px-4 py-3">
+                  <dt className="text-[0.75rem] text-ink-subtle">Operating country</dt>
+                  <dd className="mt-0.5 text-[0.9375rem] text-ink">{org.operating_country?.name ?? '—'}</dd>
+                </div>
+                {org.affiliation_rejection_reason && (
+                  <div className="bg-surface px-4 py-3 sm:col-span-2">
+                    <dt className="text-[0.75rem] text-ink-subtle">Reason given</dt>
+                    <dd className="mt-0.5 text-[0.9375rem] text-ink break-words">{org.affiliation_rejection_reason}</dd>
+                  </div>
+                )}
+              </>
+            )}
             <div className="bg-surface px-4 py-3">
               <dt className="text-[0.75rem] text-ink-subtle">Registered</dt>
               <dd className="mt-0.5 text-[0.9375rem] text-ink">

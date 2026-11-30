@@ -27,10 +27,10 @@ export default function ChannelAdminLoginPage() {
           Restricted internal gateway
         </span>
         <h1 className="mt-4 font-heading text-[1.75rem] font-bold tracking-[-0.03em] text-ink">
-          Channel Admin Console
+          OmniPriv Admin Console
         </h1>
         <p className="mt-2 text-[0.875rem] text-ink-muted">
-          Restricted to OmniPriv Channel Operations &amp; Security Management.
+          For Global Admins and Country Managers of OmniPriv Channel Operations.
         </p>
       </div>
 
@@ -44,7 +44,7 @@ export default function ChannelAdminLoginPage() {
 
         <form action={formAction} className="space-y-5">
           <Input
-            label="Channel Admin Email"
+            label="Staff Email"
             name="email"
             type="email"
             autoComplete="username"
@@ -64,7 +64,7 @@ export default function ChannelAdminLoginPage() {
           />
 
           <Button type="submit" size="lg" className="group w-full" isLoading={isPending}>
-            <span>Authenticate Channel Admin</span>
+            <span>Sign in to the console</span>
             <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
           </Button>
         </form>

@@ -205,7 +205,7 @@ export default function SignInPage() {
           </span>
           <Link href="/channel-admin/login" className="inline-flex items-center gap-1.5 hover:text-ink transition-colors">
             <ShieldCheck className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
-            Channel administrator? Sign in here.
+            OmniPriv staff (Global Admin or Country Manager)? Sign in here.
           </Link>
         </div>
       </section>

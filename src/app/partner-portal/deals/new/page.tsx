@@ -2,6 +2,8 @@ import React from 'react';
 import { requirePartnerSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { DealRegistrationWizard } from './deal-wizard';
+import { redirect } from 'next/navigation';
+import { getDistributorContext } from '@/lib/hierarchy/portal-context';
 
 export default async function NewDealPage({
   searchParams,
@@ -10,6 +12,9 @@ export default async function NewDealPage({
 }) {
   const session = await requirePartnerSession();
   const { leadAssignmentId } = await searchParams;
+  // A distributor registers deals only inside an approved country.
+  const distributor = await getDistributorContext(session);
+  if (distributor && !distributor.activeCountry) redirect('/partner-portal/countries');
 
   let initialData = undefined;
 

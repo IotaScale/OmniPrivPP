@@ -56,8 +56,24 @@ export async function createLeadAction(formData: FormData) {
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      // A lead routed to a partner on creation inherits that partner's channel country / distributor.
+      const channel = data.partnerOrgId
+        ? await tx.partnerOrganization.findUnique({
+            where: { id: data.partnerOrgId },
+            select: { id: true, organization_type: true, country_id: true, distributor_organization_id: true },
+          })
+        : null;
+      if (data.partnerOrgId && !channel) throw new Error('Partner organization not found');
+
       const lead = await tx.lead.create({
         data: {
+          created_by_user_id: session.userId,
+          country_id: channel?.country_id ?? null,
+          distributor_organization_id: channel
+            ? channel.organization_type === 'distributor'
+              ? channel.id
+              : channel.distributor_organization_id
+            : null,
           public_reference: publicReference,
           customer_name: `${data.contactFirstName} ${data.contactLastName}`,
           company: data.company.trim(),
@@ -154,9 +170,25 @@ export async function assignLeadAction(formData: FormData) {
         },
       });
 
+      // Leads without a channel country inherit the assignee's place in the hierarchy.
+      const assignee = await tx.partnerOrganization.findUnique({
+        where: { id: partnerOrgId },
+        select: { id: true, organization_type: true, country_id: true, distributor_organization_id: true },
+      });
+      if (!assignee) throw new Error('Partner organization not found');
+
       await tx.lead.update({
         where: { id: leadId },
-        data: { status: LeadStatus.assigned },
+        data: {
+          status: LeadStatus.assigned,
+          ...(lead.country_id
+            ? {}
+            : {
+                country_id: assignee.country_id,
+                distributor_organization_id:
+                  assignee.organization_type === 'distributor' ? assignee.id : assignee.distributor_organization_id,
+              }),
+        },
       });
 
       await tx.auditEvent.create({
@@ -250,7 +282,7 @@ export async function acceptLeadAction(formData: FormData) {
         },
       });
 
-      // Notification for Channel Admin
+      // Notification for Global Admin
       await tx.notification.create({
         data: {
           title: `Lead Accepted: ${assignment.lead.public_reference}`,

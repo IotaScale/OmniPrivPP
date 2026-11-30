@@ -2,6 +2,9 @@ import React from 'react';
 import Link from 'next/link';
 import { requirePartnerSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
+import { getDistributorContext, loadPartnerHierarchyInfo } from '@/lib/hierarchy/portal-context';
+import { DistributorDashboard } from '@/components/hierarchy/distributor-dashboard';
+import { AffiliationStatusBadge } from '@/components/hierarchy/ui';
 import { DealStatus, LeadAcceptanceStatus } from '@prisma/client';
 import { Button } from '@/components/ui/button';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -22,8 +25,17 @@ export const dynamic = 'force-dynamic';
 
 export default async function PartnerDashboardPage() {
   const session = await requirePartnerSession();
+  // Distributors get the distributor dashboard (country-specific figures).
+  const distributor = await getDistributorContext(session);
+  if (distributor) {
+    return <DistributorDashboard ctx={distributor} />;
+  }
   const orgId = session.partnerOrgId!;
   const now = new Date();
+  const [channel, registeredLeadsCount] = await Promise.all([
+    loadPartnerHierarchyInfo(orgId),
+    prisma.lead.count({ where: { owner_organization_id: orgId } }),
+  ]);
 
   const firstName = session.fullName ? session.fullName.split(' ')[0] : 'Partner';
 
@@ -202,6 +214,24 @@ export default async function PartnerDashboardPage() {
               ({org.partner_manager_email})
             </div>
           )}
+          <div className="pt-0.5 text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>
+              Distributor:{' '}
+              <strong className="text-slate-200">{channel.distributor?.display_name ?? 'Direct OmniPriv partner'}</strong>
+            </span>
+            <span aria-hidden="true">&bull;</span>
+            <span>
+              Operating country: <strong className="text-slate-200">{channel.country?.name ?? 'Not assigned yet'}</strong>
+            </span>
+            <span aria-hidden="true">&bull;</span>
+            <span className="inline-flex items-center gap-1.5">
+              Registration: <AffiliationStatusBadge status={channel.affiliation_status} />
+            </span>
+            <span aria-hidden="true">&bull;</span>
+            <Link href="/partner-portal/leads?view=registered" className="hover:text-cyan-400">
+              {registeredLeadsCount} registered lead{registeredLeadsCount === 1 ? '' : 's'}
+            </Link>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
