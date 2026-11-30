@@ -8,6 +8,7 @@ import { MembershipRole, UserRole } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { randomBytes } from 'node:crypto';
 import { logAuditEvent } from '@/lib/audit';
+import { publicErrorMessage } from '@/lib/utils/errors';
 import {
   createInviteLink,
   hasEstablishedPassword,
@@ -188,7 +189,7 @@ export async function inviteTeamMemberAction(formData: FormData): Promise<Invite
       return { user, isNewUser };
     });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Failed to add team member.';
+    const msg = publicErrorMessage(err, 'Failed to add team member.');
     return { error: msg };
   }
 
@@ -363,7 +364,7 @@ export async function updateMemberRoleAction(formData: FormData) {
     revalidatePath('/partner-portal/team');
     return { success: true };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Failed to update member role.';
+    const msg = publicErrorMessage(err, 'Failed to update member role.');
     return { error: msg };
   }
 }
@@ -422,7 +423,7 @@ export async function removeTeamMemberAction(formData: FormData) {
     revalidatePath('/partner-portal/team');
     return { success: true };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Failed to remove team member.';
+    const msg = publicErrorMessage(err, 'Failed to remove team member.');
     return { error: msg };
   }
 }

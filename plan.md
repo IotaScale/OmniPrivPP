@@ -359,3 +359,37 @@ Reviewed every new screen as Global Admin and distributor, at desktop and 375 px
 - Console Countries sorts by activity and has a coverage filter plus a "in use without a country manager" chip; such rows show an amber "None".
 - Distributor country selector moves into the navigation drawer on phones (the top bar keeps the logo visible).
 - Verified: no server or browser console errors; 105 unit tests, 13 workflow tests and `next build` pass.
+
+## 16. Security hardening pass (2026-11-30)
+
+Goal: nothing sensitive reachable from the browser or the shipped code, and the common web attacks closed off.
+
+**Browser and transport**
+- Per-request nonce Content-Security-Policy set in `src/middleware.ts` (`src/lib/security/csp.ts`): scripts only from this origin or with the nonce (`strict-dynamic`), no `eval` in production, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `upgrade-insecure-requests`. The root layout passes the nonce to its inline theme script; Next adds it to its own scripts. All pages are now rendered per request (the nonce changes every time).
+- Static headers on every response (`next.config.ts`): `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a locked-down `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`, DNS prefetch off, HSTS (2 years, production only). `X-Powered-By` removed; production browser source maps off.
+- Checked the client bundles: no database URLs, secrets, `password_hash` or argon2 code; the only public env var is `NEXT_PUBLIC_SUPPORT_PORTAL_URL`.
+
+**Sign-in, sign-up and passwords** (`src/lib/auth/throttle.ts`, `src/lib/actions/auth.ts`, `password-reset.ts`)
+- Throttling backed by `audit_events` (works across serverless instances; keys are HMACs, so no raw emails or IPs are stored): sign-in 5 failures per account and 30 per network address per 15 minutes (shared by the partner and console logins); sign-up 5 per address per hour; reset requests 10 per address per hour.
+- Unknown accounts take the same time as known ones (dummy Argon2 verify) and get the same "Invalid email or password." The console checks the password before saying an account is not staff.
+- New-password policy: 10–128 characters, at least one letter and one number, not one repeated character. Existing passwords keep working.
+- Changing or resetting a password signs out every other session: the session token carries a fingerprint of the password hash (`pwv`), checked on every protected request; a mismatch goes through `/api/auth/session-expired`, which clears the cookies and shows "signed out because your password changed". Tokens issued before this change have no fingerprint and stay valid until they expire (7 days).
+
+**APIs and errors**
+- `/api/licenses/verify`: constant-time key comparison, fails closed (503) if `PP_API_KEY` is not configured, `401` + `no-store` on a bad key.
+- `publicErrorMessage()` shows users only our own messages; Prisma / library errors are logged server-side and replaced with a generic message.
+- Input caps on every sign-up field and on country selections (max 300) so oversized payloads are rejected early.
+- Next.js 16.4.2 → 16.4.6 (security fixes).
+
+**Database** — see section 14: RLS on, no `anon` / `authenticated` access to any table.
+
+**Tests**
+- `src/tests/unit/security.test.ts`: CSP and headers, password policy, error masking.
+- `src/tests/integration/security.test.ts` (against PostgreSQL): account lock-out on both logins, same answer for unknown accounts, console does not reveal partner accounts, sign-up cap and password policy, sessions end on password change, license API refuses missing/wrong key and missing configuration.
+- Result: 112 unit tests, 24 integration tests, `tsc`, lint (changed files) and `next build` pass. Local production build checked in the browser: headers present, every script carries the nonce, no CSP violations, login server action works.
+
+**Still recommended (not code)**
+- In Vercel, mark `PRISMA_DATABASE_URL` and `DATABASE_URL_POOLED` as Sensitive (they are stored as plain config).
+- MFA for Global Admin / Country Manager accounts.
+- Remove the dead `NEXT_PUBLIC_SUPABASE_ANON_KEY` from `.env`.
+- Dev-only advisories (vitest, Prisma CLI tooling) and a zod v4 upgrade can be done separately; none ship to the browser.

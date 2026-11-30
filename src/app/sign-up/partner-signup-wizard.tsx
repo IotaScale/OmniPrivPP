@@ -556,7 +556,7 @@ export function PartnerSignupWizard({ options }: { options: SignupOptions }) {
                       required
                       value={formData.password}
                       onChange={handleInputChange}
-                      placeholder="Minimum 8 characters with numbers & symbols"
+                      placeholder="At least 10 characters, with letters and numbers"
                       className="w-full h-12 px-4 rounded-xl bg-field border border-field-line hover:border-line-strong text-ink text-base sm:text-[0.9375rem] placeholder:text-ink-subtle focus:outline-none focus:border-brand/70 focus:ring-2 focus:ring-brand/20 transition-colors"
                     />
                     {state?.fieldErrors?.password?.[0] && (

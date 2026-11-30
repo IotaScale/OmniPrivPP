@@ -21,7 +21,25 @@ export const PASSWORD_TOKEN_TTL_SECONDS: Record<PasswordTokenPurpose, number> = 
   reset: 60 * 60,
 };
 
-export const MIN_PASSWORD_LENGTH = 8;
+export const MIN_PASSWORD_LENGTH = 10;
+export const MAX_PASSWORD_LENGTH = 128;
+
+/**
+ * Policy for every new password (registration, invite, reset). Existing
+ * passwords keep working; they only have to meet this when changed.
+ * Returns a user-facing problem, or null when the password is acceptable.
+ */
+export function passwordProblem(password: unknown): string | null {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters long`;
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) return 'Password is too long.';
+  if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    return 'Password must contain at least one letter and one number';
+  }
+  if (/^(.)\1+$/.test(password)) return 'Password cannot be a single repeated character';
+  return null;
+}
 
 const DEV_FALLBACK_SECRET = 'omnipriv-fallback-development-secret-minimum-32-chars';
 

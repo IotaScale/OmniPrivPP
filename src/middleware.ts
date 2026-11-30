@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
 import { SUPPORT_SSO_PATH } from '@/lib/auth/support-sso-path';
 import { countryManagerCanOpen, homePathForRole, isStaffRole, normalizeRole } from '@/lib/auth/roles';
+import { buildContentSecurityPolicy } from '@/lib/security/csp';
 
 const SESSION_COOKIE_NAME = 'omnipriv_pp_session';
 
@@ -16,6 +17,22 @@ function getSecretKey(): Uint8Array {
     return new TextEncoder().encode('omnipriv-fallback-development-secret-minimum-32-chars');
   }
   return new TextEncoder().encode(secret);
+}
+
+/**
+ * Let the request through with a per-request CSP nonce. Next.js reads the
+ * nonce from the request's Content-Security-Policy header and applies it to
+ * its own scripts; the root layout applies it to the theme script.
+ */
+function nextWithSecurityHeaders(request: NextRequest): NextResponse {
+  const nonce = btoa(crypto.randomUUID());
+  const csp = buildContentSecurityPolicy(nonce, process.env.NODE_ENV !== 'production');
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set('Content-Security-Policy', csp);
+  return response;
 }
 
 /*
@@ -54,7 +71,7 @@ export async function middleware(request: NextRequest) {
       if (isStaff && pathname === '/channel-admin/login') {
         return NextResponse.redirect(new URL('/channel-admin', request.url));
       }
-      return NextResponse.next();
+      return nextWithSecurityHeaders(request);
     }
 
     if (!role) {
@@ -70,7 +87,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/channel-admin/access-denied', request.url));
     }
 
-    return NextResponse.next();
+    return nextWithSecurityHeaders(request);
   }
 
   // 2. Partner Portal routes boundary (partners and distributors)
@@ -83,7 +100,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/channel-admin', request.url));
     }
 
-    return NextResponse.next();
+    return nextWithSecurityHeaders(request);
   }
 
   // 3. Auth pages (sign-in, sign-up) for already logged-in users
@@ -109,15 +126,21 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/sign-in', request.url));
   }
 
-  return NextResponse.next();
+  return nextWithSecurityHeaders(request);
 }
 
 export const config = {
   matcher: [
-    '/',
-    '/sign-in',
-    '/sign-up',
-    '/partner-portal/:path*',
-    '/channel-admin/:path*',
+    /*
+     * Every page (so each one gets a CSP nonce), except API routes, Next.js
+     * static assets, files with an extension, and link prefetches.
+     */
+    {
+      source: '/((?!api|_next/static|_next/image|favicon\\.ico|.*\\.[a-zA-Z0-9]+$).*)',
+      missing: [
+        { type: 'header', key: 'next-router-prefetch' },
+        { type: 'header', key: 'purpose', value: 'prefetch' },
+      ],
+    },
   ],
 };

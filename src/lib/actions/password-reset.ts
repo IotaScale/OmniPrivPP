@@ -8,8 +8,9 @@ import { logAuditEvent } from '@/lib/audit';
 import {
   createPasswordToken,
   describePasswordTokenFailure,
-  MIN_PASSWORD_LENGTH,
+  passwordProblem,
 } from '@/lib/auth/password-token';
+import { isThrottled, recordAttempt } from '@/lib/auth/throttle';
 import {
   buildPasswordLink,
   countRecentResetRequests,
@@ -28,6 +29,10 @@ const GENERIC_RESET_MESSAGE =
 export async function requestPasswordResetAction(email: string): Promise<{ success: true; message: string }> {
   const parsed = z.string().trim().toLowerCase().email().max(320).safeParse(email);
   if (!parsed.success) return { success: true, message: GENERIC_RESET_MESSAGE };
+
+  // Per-network-address cap (the per-account cap is below); same answer either way.
+  if (await isThrottled('reset')) return { success: true, message: GENERIC_RESET_MESSAGE };
+  await recordAttempt('reset');
 
   try {
     const user = await prisma.user.findUnique({
@@ -74,11 +79,9 @@ export async function resetPasswordAction(
   password: string,
   confirm: string
 ): Promise<ResetPasswordState> {
-  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
-    return { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long` };
-  }
-  if (password.length > 256) {
-    return { error: 'Password is too long.' };
+  const problem = passwordProblem(password);
+  if (problem) {
+    return { error: problem };
   }
   if (password !== confirm) {
     return { error: 'Passwords do not match' };

@@ -84,11 +84,14 @@ export async function setCountryActiveAction(formData: FormData): Promise<Hierar
 // Country managers (Global Admin)
 // ---------------------------------------------------------------------------
 
+/** Upper bound on list inputs, checked before validation (oversized-input DoS guard). */
+const MAX_COUNTRY_SELECTION = 300;
+
 const CountryManagerSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name is required').max(120),
   email: z.string().trim().email('A valid work email is required'),
   jobTitle: z.string().trim().max(120).optional(),
-  countryIds: z.array(z.string().min(1)).min(1, 'Assign at least one country'),
+  countryIds: z.array(z.string().min(1).max(64)).min(1, 'Assign at least one country').max(MAX_COUNTRY_SELECTION, 'Too many countries selected'),
 });
 
 async function validCountryIds(tx: Prisma.TransactionClient, ids: string[]): Promise<{ id: string; name: string }[]> {
@@ -124,6 +127,7 @@ async function sendCountryManagerInvite(user: { id: string; email: string; full_
 
 export async function createCountryManagerAction(formData: FormData): Promise<HierarchyActionResult> {
   const session = await requireAdminSession();
+  if (formData.getAll('countryIds').length > MAX_COUNTRY_SELECTION) return { error: 'Too many countries selected.' };
   const parsed = CountryManagerSchema.safeParse({
     fullName: formData.get('fullName'),
     email: formData.get('email'),
@@ -196,6 +200,7 @@ export async function createCountryManagerAction(formData: FormData): Promise<Hi
 export async function updateCountryManagerAction(formData: FormData): Promise<HierarchyActionResult> {
   const session = await requireAdminSession();
   const userId = String(formData.get('userId') || '');
+  if (formData.getAll('countryIds').length > MAX_COUNTRY_SELECTION) return { error: 'Too many countries selected.' };
   const parsed = CountryManagerSchema.omit({ email: true }).safeParse({
     fullName: formData.get('fullName'),
     jobTitle: formData.get('jobTitle') || undefined,

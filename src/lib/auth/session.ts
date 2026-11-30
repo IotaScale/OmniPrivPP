@@ -9,6 +9,10 @@ import {
   type PartnerAccessDecision,
 } from '@/lib/auth/partner-access';
 import { normalizeRole, type AppRole } from '@/lib/auth/roles';
+import { passwordVersion } from '@/lib/auth/password-token';
+
+/** Clears a session that no longer matches the account (route handler can delete cookies). */
+export const SESSION_EXPIRED_PATH = '/api/auth/session-expired';
 import type { DataScope } from '@/lib/hierarchy/scope';
 
 export interface SessionUser {
@@ -22,6 +26,8 @@ export interface SessionUser {
   membershipRole?: 'partner_owner' | 'partner_member';
   /** Live value from the database on partner guards; not trusted from the token. */
   organizationType?: 'partner' | 'distributor';
+  /** Fingerprint of the password the session was created with; a password change ends the session. */
+  pwv?: string;
 }
 
 const SESSION_COOKIE_NAME = 'omnipriv_pp_session';
@@ -87,6 +93,7 @@ export async function getSession(): Promise<SessionUser | null> {
       partnerOrgName: payload.partnerOrgName as string | undefined,
       partnerTier: payload.partnerTier as string | undefined,
       membershipRole: payload.membershipRole as 'partner_owner' | 'partner_member' | undefined,
+      pwv: typeof payload.pwv === 'string' ? payload.pwv : undefined,
     };
   } catch {
     return null;
@@ -136,7 +143,7 @@ const loadPartnerAccess = cache(async (userId: string, partnerOrgId: string) =>
     },
     select: {
       role: true,
-      user: { select: { is_active: true } },
+      user: { select: { is_active: true, password_hash: true } },
       organization: {
         select: {
           status: true,
@@ -165,6 +172,10 @@ export interface PartnerAccessContext {
 export async function requirePartnerSessionAnyStatus(): Promise<PartnerAccessContext> {
   const session = await requirePartnerIdentity();
   const access = await loadPartnerAccess(session.userId, session.partnerOrgId);
+  // The password changed since this session was issued: end the session.
+  if (access && session.pwv && passwordVersion(access.user.password_hash) !== session.pwv) {
+    redirect(SESSION_EXPIRED_PATH);
+  }
   const decision = evaluatePartnerAccess(
     access
       ? {
@@ -218,6 +229,7 @@ const loadStaffRecord = cache(async (userId: string) =>
     select: {
       role: true,
       is_active: true,
+      password_hash: true,
       country_manager_assignments: {
         where: { country: { is_active: true } },
         select: { country_id: true },
@@ -252,6 +264,10 @@ export async function requireStaffSession(): Promise<StaffContext> {
   const liveRole = normalizeRole(record?.role);
   if (!record || !record.is_active || liveRole !== session.role) {
     redirect('/channel-admin/access-denied?reason=inactive');
+  }
+  // The password changed since this session was issued: end the session.
+  if (session.pwv && passwordVersion(record.password_hash) !== session.pwv) {
+    redirect(`${SESSION_EXPIRED_PATH}?to=console`);
   }
 
   if (liveRole === 'global_admin') {

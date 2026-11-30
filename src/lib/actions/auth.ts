@@ -13,27 +13,44 @@ import { initialAssignmentState } from '@/lib/hierarchy/approval-rules';
 import { notifyCountryManagers, notifyOrganization } from '@/lib/notifications';
 import { MembershipRole, OrganizationType, PartnerTier, OrgStatus, UserRole } from '@prisma/client';
 import { redirect } from 'next/navigation';
+import { isThrottled, recordAttempt, THROTTLED_MESSAGE } from '@/lib/auth/throttle';
+import { passwordProblem, passwordVersion } from '@/lib/auth/password-token';
 
 /** A distributor may request at most this many countries when registering. */
 const MAX_REGISTRATION_COUNTRIES = 25;
 
+/**
+ * An Argon2id hash of a throwaway value, verified against when an email has
+ * no account, so failed sign-ins take the same time either way (no account
+ * enumeration by timing).
+ */
+let dummyHashPromise: Promise<string> | null = null;
+function timingDummyHash(): Promise<string> {
+  dummyHashPromise ??= hashPassword('omnipriv-timing-equalizer-not-a-password');
+  return dummyHashPromise;
+}
+
+// Every field is length-capped so oversized input is rejected before it reaches the database.
 const SignUpSchema = z.object({
   registrationType: z.enum(['partner', 'distributor']).default('partner'),
-  companyLegalName: z.string().min(2, 'Company legal name is required'),
-  companyDisplayName: z.string().optional(),
-  website: z.string().min(3, 'Valid company website domain is required'),
-  countryId: z.string().min(1, 'Select your operating country'),
-  region: z.string().optional(),
-  distributorId: z.string().optional(),
-  additionalCountryIds: z.string().optional(),
-  partnerType: z.string().min(2, 'Partner type is required'),
-  primaryFocus: z.string().optional(),
-  companyDescription: z.string().optional(),
-  fullName: z.string().min(2, 'Contact full name is required'),
-  email: z.string().email('Valid work email is required'),
-  jobTitle: z.string().optional(),
-  phone: z.string().optional(),
-  password: z.string().min(8, 'Password must be at least 8 characters long'),
+  companyLegalName: z.string().trim().min(2, 'Company legal name is required').max(200, 'Company name is too long'),
+  companyDisplayName: z.string().trim().max(200).optional(),
+  website: z.string().trim().min(3, 'Valid company website domain is required').max(253, 'Website is too long'),
+  countryId: z.string().min(1, 'Select your operating country').max(64),
+  region: z.string().trim().max(120).optional(),
+  distributorId: z.string().max(64).optional(),
+  additionalCountryIds: z.string().max(2000).optional(),
+  partnerType: z.string().trim().min(2, 'Partner type is required').max(60),
+  primaryFocus: z.string().trim().max(200).optional(),
+  companyDescription: z.string().trim().max(2000).optional(),
+  fullName: z.string().trim().min(2, 'Contact full name is required').max(120, 'Name is too long'),
+  email: z.string().trim().email('Valid work email is required').max(320),
+  jobTitle: z.string().trim().max(120).optional(),
+  phone: z.string().trim().max(40).optional(),
+  password: z.string().superRefine((value, ctx) => {
+    const problem = passwordProblem(value);
+    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+  }),
   termsAccepted: z.union([z.boolean(), z.string()]).refine(val => val === true || val === 'on' || val === 'true', {
     message: 'You must accept the OmniPriv Partner Agreement to continue',
   }),
@@ -101,6 +118,13 @@ export async function signUpPartnerAction(
 
   const cleanEmail = email.trim().toLowerCase();
   const isDistributor = registrationType === 'distributor';
+
+  // Registrations per network address are capped (also limits probing which
+  // emails already have an account through the message below).
+  if (await isThrottled('signup')) {
+    return { error: THROTTLED_MESSAGE };
+  }
+  await recordAttempt('signup');
 
   // Check if user already exists
   const existingUser = await prisma.user.findUnique({
@@ -303,6 +327,7 @@ export async function signUpPartnerAction(
     partnerOrgName: result.org.display_name,
     partnerTier: result.org.tier,
     membershipRole: result.role,
+    pwv: passwordVersion(passwordHash),
   });
 
   redirect('/partner-portal');
@@ -313,7 +338,7 @@ const SignInSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-async function signInStaff(user: { id: string; email: string; full_name: string; role: UserRole }) {
+async function signInStaff(user: { id: string; email: string; full_name: string; role: UserRole; password_hash: string }) {
   const role = normalizeRole(user.role);
   if (role !== 'global_admin' && role !== 'country_manager') return;
   await createSession({
@@ -321,6 +346,7 @@ async function signInStaff(user: { id: string; email: string; full_name: string;
     email: user.email,
     fullName: user.full_name,
     role,
+    pwv: passwordVersion(user.password_hash),
   });
   await logAuditEvent({
     actorUserId: user.id,
@@ -353,6 +379,10 @@ export async function signInAction(
   const cleanEmail = email.trim().toLowerCase();
   const nextPath = safePostSignInPath(formData.get('next'));
 
+  if (await isThrottled('login', cleanEmail)) {
+    return { error: THROTTLED_MESSAGE };
+  }
+
   const user = await prisma.user.findUnique({
     where: { email: cleanEmail },
     include: {
@@ -364,12 +394,10 @@ export async function signInAction(
     },
   });
 
-  if (!user || !user.is_active) {
-    return { error: 'Invalid email or password.' };
-  }
-
-  const isValidPassword = await verifyPassword(password, user.password_hash);
-  if (!isValidPassword) {
+  // Same work (and same answer) whether or not the account exists.
+  const isValidPassword = await verifyPassword(password, user?.password_hash ?? (await timingDummyHash()));
+  if (!user || !user.is_active || !isValidPassword) {
+    await recordAttempt('login', cleanEmail);
     return { error: 'Invalid email or password.' };
   }
 
@@ -397,6 +425,7 @@ export async function signInAction(
     partnerOrgName: activeMembership.organization.display_name,
     partnerTier: activeMembership.organization.tier,
     membershipRole: activeMembership.role,
+    pwv: passwordVersion(user.password_hash),
   });
 
   await logAuditEvent({
@@ -431,23 +460,26 @@ export async function signInAdminAction(
   const { email, password } = validated.data;
   const cleanEmail = email.trim().toLowerCase();
 
+  if (await isThrottled('login', cleanEmail)) {
+    return { error: THROTTLED_MESSAGE };
+  }
+
   const user = await prisma.user.findUnique({
     where: { email: cleanEmail },
   });
 
-  if (!user || !user.is_active) {
+  // Check the password before revealing anything about the account (role,
+  // existence), and do the same work when the account does not exist.
+  const isValidPassword = await verifyPassword(password, user?.password_hash ?? (await timingDummyHash()));
+  if (!user || !user.is_active || !isValidPassword) {
+    await recordAttempt('login', cleanEmail);
     return { error: 'Invalid administrator credentials.' };
   }
 
   if (user.role !== UserRole.global_admin && user.role !== UserRole.country_manager) {
     return {
-      error: 'Access Denied: This account is not authorized for the OmniPriv administration console.',
+      error: 'This account is not authorized for the OmniPriv administration console. Partners sign in at the Partner Portal.',
     };
-  }
-
-  const isValidPassword = await verifyPassword(password, user.password_hash);
-  if (!isValidPassword) {
-    return { error: 'Invalid administrator credentials.' };
   }
 
   await signInStaff(user);

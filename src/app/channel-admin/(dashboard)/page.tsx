@@ -70,7 +70,10 @@ export default async function ChannelAdminDashboardPage() {
       take: 6,
     }),
     prisma.auditEvent.findMany({
-      include: { organization: true, actor: true },
+      include: {
+        organization: { select: { id: true, display_name: true } },
+        actor: { select: { full_name: true, email: true } },
+      },
       orderBy: { created_at: 'desc' },
       take: 6,
     }),

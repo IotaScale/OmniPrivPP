@@ -2,6 +2,7 @@
 
 import React, { useActionState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { signInAdminAction } from '@/lib/actions/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +11,7 @@ import { ArrowRight, ShieldAlert } from 'lucide-react';
 
 export default function ChannelAdminLoginPage() {
   const [state, formAction, isPending] = useActionState(signInAdminAction, undefined);
+  const sessionExpired = useSearchParams().get('expired') === '1';
 
   return (
     <AuthShell
@@ -35,6 +37,11 @@ export default function ChannelAdminLoginPage() {
       </div>
 
       <div className={authCardClass}>
+        {sessionExpired && !state?.error && (
+          <div role="status" className="mb-6 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-[0.8125rem]">
+            For your security you were signed out because your password changed. Please sign in again.
+          </div>
+        )}
         {state?.error && (
           <div role="alert" className="mb-6 p-3.5 rounded-xl bg-rose-500/[0.08] border border-rose-500/30 text-rose-400 text-[0.8125rem] flex items-start gap-2.5">
             <span className="mt-1.5 h-2 w-2 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
@@ -48,7 +55,7 @@ export default function ChannelAdminLoginPage() {
             name="email"
             type="email"
             autoComplete="username"
-            placeholder="admin@omnipriv.internal"
+            placeholder="you@omnipriv.com"
             required
             error={state?.fieldErrors?.email?.[0]}
           />

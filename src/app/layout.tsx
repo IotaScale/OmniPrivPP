@@ -48,12 +48,15 @@ export const metadata: Metadata = {
 };
 
 import { Toaster } from '@/components/ui/toast';
+import { headers } from 'next/headers';
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // Per-request CSP nonce set by the middleware; inline scripts without it are blocked.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html
       lang="en"
@@ -63,6 +66,7 @@ export default function RootLayout({
       <head>
         {/* Apply the persisted theme (light by default, like omnipriv.com) before first paint. */}
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('omnipriv-theme');if(t!=='light'&&t!=='dark'){t='light';}document.documentElement.classList.toggle('dark',t==='dark');}catch(e){}})();`,
           }}

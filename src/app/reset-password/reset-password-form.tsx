@@ -41,7 +41,7 @@ export function ResetPasswordForm({ token, isInvite, email }: { token: string; i
           autoComplete="new-password"
           required
           minLength={8}
-          placeholder="Minimum 8 characters"
+          placeholder="At least 10 characters, with letters and numbers"
         />
 
         <Input

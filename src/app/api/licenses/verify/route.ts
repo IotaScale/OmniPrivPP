@@ -1,6 +1,17 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/** Constant-time comparison (hashing first makes both inputs the same length). */
+function safeEqual(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
 
 interface ProductLicenseRow {
   id: string;
@@ -25,16 +36,19 @@ interface ProductLicenseRow {
  */
 export async function POST(request: NextRequest) {
   try {
+    // Fail closed: without a configured key nobody may call this endpoint.
     const configuredApiKey = (process.env.PP_API_KEY || '').trim();
-    if (configuredApiKey) {
-      const authHeader = request.headers.get('authorization') || '';
-      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-      if (token !== configuredApiKey) {
-        return NextResponse.json(
-          { valid: false, status: 'invalid', error: 'Unauthorized' },
-          { status: 401 }
-        );
-      }
+    if (!configuredApiKey) {
+      console.error('[PP_LICENSE_VERIFY] PP_API_KEY is not configured; refusing the request.');
+      return NextResponse.json({ valid: false, status: 'invalid', error: 'Service unavailable' }, { status: 503 });
+    }
+    const authHeader = request.headers.get('authorization') || '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token || !safeEqual(token, configuredApiKey)) {
+      return NextResponse.json(
+        { valid: false, status: 'invalid', error: 'Unauthorized' },
+        { status: 401, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     const body = (await request.json()) as {
@@ -99,7 +113,7 @@ export async function POST(request: NextRequest) {
     const remainingSeconds = Math.max(0, Math.floor(diffMs / 1000));
     const remainingDays = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
 
-    let effectiveStatus: 'active' | 'expired' | 'revoked' =
+    const effectiveStatus: 'active' | 'expired' | 'revoked' =
       license.status === 'revoked'
         ? 'revoked'
         : diffMs <= 0
