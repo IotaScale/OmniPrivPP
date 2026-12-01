@@ -195,7 +195,7 @@ export default async function ChannelAdminDashboardLayout({
         {isGlobalAdmin && !isEmailConfigured() && (
           <div
             role="status"
-            className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[0.8125rem] leading-relaxed text-amber-700 dark:text-amber-300"
+            className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[0.8125rem] leading-relaxed text-amber-400 dark:text-amber-300"
           >
             <strong className="font-semibold">Email delivery is off.</strong> The server has no SMTP settings, so
             invitations, password-reset links and notifications are not emailed. Invite dialogs show a single-use link

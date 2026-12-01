@@ -45,7 +45,7 @@ export function LeadsTabs({
       <TabNav
         label="Lead views"
         tabs={tabs.map((t) => ({
-          href: t.id === 'assigned' ? '/partner-portal/leads' : `/partner-portal/leads?view=${t.id}`,
+          href: `/partner-portal/leads?view=${t.id}`,
           label: t.label,
           active: active === t.id,
           count: counts?.[t.id],

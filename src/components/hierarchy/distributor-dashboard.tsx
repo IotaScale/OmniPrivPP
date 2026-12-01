@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { Building2, ClipboardCheck, Clock, FileCheck2, FilePlus2, Globe2, Inbox, TrendingUp, Trophy, UserPlus } from 'lucide-react';
+import { ArrowRight, Building2, ClipboardCheck, Clock, FileCheck2, FilePlus2, Globe2, Inbox, TrendingUp, Trophy, UserPlus } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import type { DistributorContext } from '@/lib/hierarchy/portal-context';
 import { dealValueTotals, hierarchyTotals, partnerPerformance } from '@/lib/hierarchy/analytics';
@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { PerformanceTable } from './performance';
-import { AssignmentStatusBadge, EmptyState, StatCard, formatDate, formatMoney } from './ui';
+import { AffiliationStatusBadge, AssignmentStatusBadge, EmptyState, StatCard, formatDate, formatMoney } from './ui';
 
 /** Distributor dashboard: approved countries, selector context and country-specific figures. */
 export async function DistributorDashboard({ ctx }: { ctx: DistributorContext }) {
@@ -77,34 +77,36 @@ export async function DistributorDashboard({ ctx }: { ctx: DistributorContext })
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl bg-slate-900 dark:bg-[#15171a] border border-slate-800 p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-1.5">
+      <div className="rounded-2xl bg-slate-900 dark:bg-[#15171a] border border-slate-800 p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+        <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">Welcome back, {firstName}</h1>
             <Badge variant="info" size="sm" className="gap-1">
-              <Globe2 className="h-3 w-3" /> {ctx.activeCountry.name}
+              <Globe2 className="h-3 w-3" aria-hidden="true" /> {ctx.activeCountry.name}
             </Badge>
           </div>
-          <p className="text-xs text-slate-400">
-            {ctx.session.partnerOrgName} · Distributor dashboard for {ctx.activeCountry.name}
-            {otherCountries.length > 0 && ` · also approved in ${otherCountries.map((c) => c.name).join(', ')} (switch in the top bar)`}
+          <p className="text-sm text-slate-400">
+            {ctx.session.partnerOrgName} · distributor workspace for {ctx.activeCountry.name}
+            {otherCountries.length > 0 && `. Also approved in ${otherCountries.map((c) => c.name).join(', ')}; switch country in the top bar.`}
           </p>
           {openRequests.length > 0 && (
-            <p className="text-xs text-amber-400">
+            <p className="text-xs font-medium text-amber-400">
               {openRequests.length} country request{openRequests.length === 1 ? '' : 's'} pending: {openRequests.map((a) => a.country.name).join(', ')}
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link href="/partner-portal/leads/new" className={buttonVariants({ variant: 'primary', size: 'sm' })}>
             <UserPlus className="h-3.5 w-3.5" /> Register a Lead
           </Link>
           <Link href="/partner-portal/deals/new" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
             <FilePlus2 className="h-3.5 w-3.5" /> Register a Deal
           </Link>
-          <Link href="/partner-portal/approvals" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-            <ClipboardCheck className="h-3.5 w-3.5" /> Approvals
-          </Link>
+          {totals.pendingPartnerApprovals > 0 && (
+            <Link href="/partner-portal/approvals" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              <ClipboardCheck className="h-3.5 w-3.5" /> Review approvals ({totals.pendingPartnerApprovals})
+            </Link>
+          )}
         </div>
       </div>
 
@@ -114,13 +116,26 @@ export async function DistributorDashboard({ ctx }: { ctx: DistributorContext })
         <StatCard
           label="Pending approvals"
           value={totals.pendingPartnerApprovals}
+          hint={totals.pendingPartnerApprovals > 0 ? 'Partners waiting for you' : 'Nothing waiting'}
           icon={Clock}
           tone={totals.pendingPartnerApprovals > 0 ? 'amber' : 'emerald'}
           href="/partner-portal/approvals"
         />
         <StatCard label="Leads" value={totals.leads} icon={Inbox} href="/partner-portal/leads" />
-        <StatCard label="Deals" value={totals.deals} hint={`${formatMoney(values.pipelineValue)} open`} icon={FileCheck2} href="/partner-portal/deals" />
-        <StatCard label="Won" value={formatMoney(values.wonValue)} hint={`${values.wonDeals} deals`} icon={Trophy} tone="emerald" />
+        <StatCard
+          label="Deals"
+          value={totals.deals}
+          hint={values.pipelineValue > 0 ? `${formatMoney(values.pipelineValue)} open pipeline` : 'No open pipeline'}
+          icon={FileCheck2}
+          href="/partner-portal/deals"
+        />
+        <StatCard
+          label="Won"
+          value={values.wonValue > 0 ? formatMoney(values.wonValue) : '$0'}
+          hint={values.wonDeals === 0 ? 'No deals won yet' : `${values.wonDeals} deal${values.wonDeals === 1 ? '' : 's'}`}
+          icon={Trophy}
+          tone="emerald"
+        />
       </div>
 
       <Card>
@@ -135,23 +150,31 @@ export async function DistributorDashboard({ ctx }: { ctx: DistributorContext })
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <Card>
-          <CardHeader>
-            <CardTitle>Recent partner registrations</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <CardTitle className="flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-cyan-400" aria-hidden="true" /> Recent partner registrations
+            </CardTitle>
+            <Link href="/partner-portal/network" className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-cyan-400 hover:underline underline-offset-2">
+              Partner network <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
           </CardHeader>
           <CardContent>
             {recentRegistrations.length === 0 ? (
-              <p className="text-xs text-slate-400">No partner registrations in {ctx.activeCountry.name} yet.</p>
+              <p className="py-4 text-center text-xs text-slate-400">No partner registrations in {ctx.activeCountry.name} yet.</p>
             ) : (
-              <ul className="divide-y divide-slate-800">
+              <ul className="divide-y divide-slate-800 -my-2">
                 {recentRegistrations.map((p) => (
-                  <li key={p.id} className="py-2.5 flex items-center justify-between gap-2 text-sm">
-                    <span className="text-slate-200 truncate">{p.display_name}</span>
-                    <span className="flex items-center gap-2 text-xs text-slate-500">
-                      {formatDate(p.affiliation_requested_at)}
-                      <Badge variant={p.affiliation_status === 'approved' ? 'success' : p.affiliation_status === 'pending' ? 'warning' : 'danger'} size="sm">
-                        {p.affiliation_status}
-                      </Badge>
-                    </span>
+                  <li key={p.id}>
+                    <Link
+                      href={p.affiliation_status === 'pending' ? '/partner-portal/approvals' : '/partner-portal/network'}
+                      className="group -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-3 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-slate-200 group-hover:text-brand-ink">{p.display_name}</span>
+                        <span className="block text-xs text-slate-500">Registered {formatDate(p.affiliation_requested_at)}</span>
+                      </span>
+                      <AffiliationStatusBadge status={p.affiliation_status} />
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -159,21 +182,35 @@ export async function DistributorDashboard({ ctx }: { ctx: DistributorContext })
           </CardContent>
         </Card>
         <Card>
-          <CardHeader>
-            <CardTitle>Recent deal registrations</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <CardTitle className="flex items-center gap-2">
+              <FileCheck2 className="h-4 w-4 text-cyan-400" aria-hidden="true" /> Recent deal registrations
+            </CardTitle>
+            <Link href="/partner-portal/deals" className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-cyan-400 hover:underline underline-offset-2">
+              All deals <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
           </CardHeader>
           <CardContent>
             {recentDeals.length === 0 ? (
-              <p className="text-xs text-slate-400">No deals registered in {ctx.activeCountry.name} yet.</p>
+              <p className="py-4 text-center text-xs text-slate-400">No deals registered in {ctx.activeCountry.name} yet.</p>
             ) : (
-              <ul className="divide-y divide-slate-800">
+              <ul className="divide-y divide-slate-800 -my-2">
                 {recentDeals.map((d) => (
-                  <li key={d.id} className="py-2.5 flex items-center justify-between gap-2 text-sm">
-                    <Link href={`/partner-portal/deals/${d.id}`} className="min-w-0 truncate text-slate-200 hover:text-cyan-400">
-                      <span className="font-mono">{d.public_reference}</span> · {d.customer_legal_name}
-                      <span className="text-xs text-slate-500"> · {d.organization.display_name}</span>
+                  <li key={d.id}>
+                    <Link
+                      href={`/partner-portal/deals/${d.id}`}
+                      className="group -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-3 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-slate-200 group-hover:text-brand-ink">{d.customer_legal_name}</span>
+                        <span className="block truncate text-xs text-slate-500">
+                          <span className="font-mono">{d.public_reference}</span> · {d.organization.display_name} · {formatDate(d.created_at)}
+                        </span>
+                      </span>
+                      <span className="shrink-0">
+                        <StatusBadge status={d.status} />
+                      </span>
                     </Link>
-                    <StatusBadge status={d.status} />
                   </li>
                 ))}
               </ul>

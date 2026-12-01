@@ -1,14 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
+import { FilterPills, SearchBox, hrefWith } from '@/components/ui/list-controls';
 import { DealReviewDrawer, DeleteDealButton } from './deal-review-drawer';
 import { MatchSeverityBadge } from './match-badges';
 import type { DealMatchView } from '@/lib/utils/deal-matching';
-import { Search, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 interface DealRow {
   id: string;
@@ -72,76 +72,62 @@ export function ChannelAdminDealsTable({
   const listHref = `/channel-admin/deals${listParams.size ? `?${listParams.toString()}` : ''}`;
 
   const filterTabs = [
-    { label: 'All Deals', value: undefined },
-    { label: 'Awaiting Approval', value: 'awaiting_approval' },
+    { label: 'All deals', value: undefined },
+    { label: 'Awaiting approval', value: 'awaiting_approval' },
     { label: 'Needs attention', value: 'attention' },
-    { label: 'Approved & Protected', value: 'approved' },
+    { label: 'Approved & protected', value: 'approved' },
     { label: 'Declined', value: 'declined' },
-    { label: 'Closed Won', value: 'closed_won' },
-    { label: 'Closed Lost', value: 'closed_lost' },
+    { label: 'Closed won', value: 'closed_won' },
+    { label: 'Closed lost', value: 'closed_lost' },
   ];
+  const nowrap = 'whitespace-nowrap';
+  const tierLabel = (tier: string) => tier.charAt(0).toUpperCase() + tier.slice(1).replace(/_/g, ' ');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Top Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        {/* Status Filters */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 md:pb-0">
-          {filterTabs.map((tab) => {
-            const isActive = currentStatus === tab.value;
-            return (
-              <Link
-                key={tab.label}
-                href={
-                  tab.value
-                    ? `/channel-admin/deals?status=${tab.value}${currentQuery ? `&q=${encodeURIComponent(currentQuery)}` : ''}`
-                    : `/channel-admin/deals${currentQuery ? `?q=${encodeURIComponent(currentQuery)}` : ''}`
-                }
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#00B8DB] text-[#03121c] shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                }`}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* Search Input */}
-        <form method="GET" action="/channel-admin/deals" className="relative min-w-[260px]">
-          {currentStatus && <input type="hidden" name="status" value={currentStatus} />}
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-          <input
-            type="text"
-            name="q"
-            defaultValue={currentQuery || ''}
-            placeholder="Search domain, company, partner..."
-            className="w-full pl-9 pr-3.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500"
-          />
-        </form>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <FilterPills
+          label="Filter deals by status"
+          items={filterTabs.map((tab) => ({
+            label: tab.label,
+            href: hrefWith('/channel-admin/deals', { status: tab.value, q: currentQuery || undefined }),
+            active: currentStatus === tab.value,
+          }))}
+        />
+        <SearchBox
+          action="/channel-admin/deals"
+          query={currentQuery}
+          placeholder="Search deals"
+          label="Search deals"
+          hidden={{ status: currentStatus }}
+          className="w-full lg:w-72 shrink-0"
+        />
       </div>
 
       {/* Table */}
       {deals.length === 0 ? (
-        <div className="py-12 text-center text-xs text-slate-500 border border-slate-800 rounded-xl bg-slate-900/50">
-          No deal registrations found for this filter.
+        <div className="py-12 text-center space-y-1 border border-slate-800 rounded-xl bg-slate-900/50">
+          <p className="text-sm font-semibold text-ink">No deal registrations found</p>
+          <p className="text-xs text-slate-500">
+            {currentStatus || currentQuery ? 'Clear the search or pick another status.' : 'Partner registrations will appear here.'}
+          </p>
         </div>
       ) : (
         <div className="border border-slate-800 rounded-xl bg-slate-900/70 overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto overscroll-x-contain">
             <table className="w-full text-left text-xs text-slate-300">
               <thead className="bg-slate-950 text-slate-400 uppercase tracking-wider text-[11px] border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-6 font-semibold">Reference</th>
-                  <th className="py-3 px-6 font-semibold">Partner Company</th>
-                  <th className="py-3 px-6 font-semibold">Customer & Domain</th>
-                  <th className="py-3 px-6 font-semibold">Estimated Value</th>
-                  <th className="py-3 px-6 font-semibold">Status</th>
-                  <th className="py-3 px-6 font-semibold">Overlap</th>
-                  <th className="py-3 px-6 font-semibold">Protection Window</th>
-                  <th className="py-3 px-6 font-semibold text-right">Action</th>
+                  <th scope="col" className={`py-3 px-3 font-semibold ${nowrap}`}>Reference</th>
+                  <th scope="col" className={`py-3 px-3 font-semibold ${nowrap}`}>Customer</th>
+                  <th scope="col" className={`py-3 px-3 font-semibold ${nowrap}`}>Partner</th>
+                  <th scope="col" className={`py-3 px-3 font-semibold text-right ${nowrap}`}>Value</th>
+                  <th scope="col" className={`py-3 px-3 font-semibold ${nowrap}`}>Status &amp; overlap</th>
+                  <th scope="col" className={`py-3 px-3 font-semibold ${nowrap}`}>Protection</th>
+                  <th scope="col" className="py-3 px-3">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -151,55 +137,52 @@ export function ChannelAdminDealsTable({
                     onClick={() => setActiveDeal(deal)}
                     className="hover:bg-slate-800/40 transition-colors cursor-pointer group"
                   >
-                    <td className="py-3.5 px-6 font-mono font-medium text-cyan-300">
+                    <td className={`py-3.5 px-3 font-mono font-medium text-cyan-300 ${nowrap}`}>
                       {deal.public_reference}
                     </td>
-                    <td className="py-3.5 px-6 font-semibold text-slate-200">
-                      <div>{deal.organization.display_name}</div>
-                      <span className="text-[10px] text-slate-500 font-normal">
-                        Tier: {deal.organization.tier}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-6">
-                      <div className="font-semibold text-slate-100 group-hover:text-cyan-300 transition-colors">
+                    <td className="py-3.5 px-3 min-w-[11rem]">
+                      <div className="font-semibold text-slate-100 group-hover:text-brand-ink transition-colors">
                         {deal.customer_legal_name}
                       </div>
-                      <div className="font-mono text-[11px] text-cyan-400">
+                      <div className="font-mono text-[11px] text-cyan-400 break-all">
                         {deal.customer_domain}
                       </div>
                     </td>
-                    <td className="py-3.5 px-6 font-mono text-slate-200">
+                    <td className="py-3.5 px-3 min-w-[8rem]">
+                      <div className="font-medium text-slate-200">{deal.organization.display_name}</div>
+                      <span className="text-[11px] text-slate-500">{tierLabel(deal.organization.tier)} tier</span>
+                    </td>
+                    <td className={`py-3.5 px-3 text-right tabular-nums text-slate-200 ${nowrap}`}>
                       {deal.estimated_deal_value
-                        ? `${deal.currency} ${deal.estimated_deal_value.toLocaleString()}`
+                        ? `${deal.currency} ${deal.estimated_deal_value.toLocaleString('en-US')}`
                         : '—'}
                     </td>
-                    <td className="py-3.5 px-6">
-                      <StatusBadge status={deal.status} />
+                    <td className={`py-3.5 px-3 ${nowrap}`}>
+                      <div className="flex flex-col items-start gap-1.5">
+                        <StatusBadge status={deal.status} />
+                        {matchesByDeal[deal.id]?.length ? (
+                          <MatchSeverityBadge matches={matchesByDeal[deal.id]} />
+                        ) : deal.status === 'awaiting_approval' ? (
+                          <span className="text-slate-500 text-[11px]">No overlap found</span>
+                        ) : null}
+                      </div>
                     </td>
-                    <td className="py-3.5 px-6">
-                      {matchesByDeal[deal.id]?.length ? (
-                        <MatchSeverityBadge matches={matchesByDeal[deal.id]} />
-                      ) : deal.status === 'awaiting_approval' || deal.status === 'approved' ? (
-                        <span className="text-slate-500 text-[11px]">Clean</span>
-                      ) : (
-                        <span className="text-slate-500 text-[11px]">—</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-6 font-mono text-[11px]">
+                    <td className={`py-3.5 px-3 ${nowrap}`}>
                       {deal.protection_expires_at ? (
                         <span className="text-emerald-400 font-semibold">
-                          until {new Date(deal.protection_expires_at).toLocaleDateString()}
+                          {new Date(deal.protection_expires_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
                         </span>
                       ) : (
                         <span className="text-slate-500">—</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-6 text-right">
+                    <td className="py-3.5 px-3 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 px-2.5 text-xs text-cyan-400 hover:text-white hover:bg-cyan-500/15"
+                          aria-label={`Review ${deal.customer_legal_name} (${deal.public_reference})`}
+                          className="h-7 px-2.5 text-xs text-brand-ink hover:text-ink hover:bg-brand/10"
                           onClick={(e) => {
                             e.stopPropagation();
                             setActiveDeal(deal);

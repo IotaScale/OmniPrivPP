@@ -66,12 +66,27 @@ export function StatusBadge({ status }: { status: string }) {
     qualified: { label: 'Qualified', variant: 'success' },
     disqualified: { label: 'Disqualified', variant: 'outline' },
     converted: { label: 'Converted to Deal', variant: 'info' },
+    new: { label: 'New', variant: 'default' },
+    assigned: { label: 'Assigned', variant: 'info' },
+    submitted: { label: 'Submitted', variant: 'warning' },
+    in_review: { label: 'In Review', variant: 'info' },
+    under_review: { label: 'Under Review', variant: 'info' },
+    changes_requested: { label: 'Changes Requested', variant: 'warning' },
+    rejected: { label: 'Rejected', variant: 'danger' },
+    fulfilled: { label: 'Fulfilled', variant: 'success' },
+    archived: { label: 'Archived', variant: 'outline' },
     active: { label: 'Active', variant: 'success' },
     suspended: { label: 'Suspended', variant: 'danger' },
   };
 
-  const conf = map[status] || { label: status, variant: 'neutral' };
+  const conf = map[status] || { label: humanizeStatus(status), variant: 'neutral' };
   return <Badge variant={conf.variant}>{conf.label}</Badge>;
+}
+
+/** `closed_won` → `Closed won`, for statuses without a dedicated label. */
+export function humanizeStatus(status: string): string {
+  const words = status.replace(/_/g, ' ').trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : status;
 }
 
 /** Partner organization account status. */

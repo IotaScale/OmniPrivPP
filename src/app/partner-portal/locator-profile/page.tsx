@@ -4,7 +4,7 @@ import { requirePartnerSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { LocatorForm } from './locator-form';
 import { MapPin, ExternalLink, Globe } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,13 +36,11 @@ export default async function PartnerLocatorProfilePage() {
           </p>
         </div>
 
-        <Link href="/find-a-partner" target="_blank">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+        <Link href="/find-a-partner" target="_blank" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'gap-1.5 text-xs' })}>
             <Globe className="h-3.5 w-3.5" />
             <span>View Public Directory</span>
             <ExternalLink className="h-3 w-3" />
-          </Button>
-        </Link>
+          </Link>
       </div>
 
       <LocatorForm

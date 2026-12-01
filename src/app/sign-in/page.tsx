@@ -212,12 +212,16 @@ export default function SignInPage() {
         </div>
 
         <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 text-[0.75rem] text-ink-subtle">
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Encrypted in transit
           </span>
-          <Link href="/channel-admin/login" className="inline-flex items-center gap-1.5 hover:text-ink transition-colors">
+          <Link
+            href="/channel-admin/login"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap hover:text-ink transition-colors"
+            title="For Global Admins and Country Managers"
+          >
             <ShieldCheck className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
-            OmniPriv staff (Global Admin or Country Manager)? Sign in here.
+            OmniPriv staff? Sign in to the console
           </Link>
         </div>
       </section>

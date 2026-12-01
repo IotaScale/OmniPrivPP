@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { requirePartnerSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { FileQuestion, PlusCircle, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
 export const dynamic = 'force-dynamic';
@@ -54,12 +54,10 @@ export default async function PartnerCommercialRequestsPage({
           </p>
         </div>
 
-        <Link href="/partner-portal/commercial-requests/new">
-          <Button variant="primary" size="md" className="gap-2">
+        <Link href="/partner-portal/commercial-requests/new" className={buttonVariants({ variant: 'primary', size: 'md', className: 'gap-2' })}>
             <PlusCircle className="h-4 w-4" />
             <span>New Commercial Request</span>
-          </Button>
-        </Link>
+          </Link>
       </div>
 
       {submitted && (
@@ -80,12 +78,10 @@ export default async function PartnerCommercialRequestsPage({
             Need a lab license, an enterprise customer trial, or specialized pricing support? Submit a commercial request to engage OmniPriv Operations.
           </p>
           <div className="pt-2">
-            <Link href="/partner-portal/commercial-requests/new">
-              <Button variant="primary" size="sm" className="gap-1.5 text-xs font-semibold">
+            <Link href="/partner-portal/commercial-requests/new" className={buttonVariants({ variant: 'primary', size: 'sm', className: 'gap-1.5 text-xs font-semibold' })}>
                 <PlusCircle className="h-3.5 w-3.5" />
                 <span>Create Commercial Request</span>
-              </Button>
-            </Link>
+              </Link>
           </div>
         </div>
       ) : (

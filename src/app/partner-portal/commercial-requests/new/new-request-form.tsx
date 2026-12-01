@@ -3,7 +3,7 @@
 import React, { useActionState } from 'react';
 import Link from 'next/link';
 import { submitCommercialRequestAction } from '@/lib/actions/commercial-requests';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
@@ -16,12 +16,10 @@ export function NewCommercialRequestForm() {
     <div className="max-w-4xl mx-auto space-y-6 pb-12">
       <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
         <div className="flex items-center gap-3">
-          <Link href="/partner-portal/commercial-requests">
-            <Button variant="outline" size="sm" className="gap-1.5 text-xs border-white/[0.1] text-slate-300">
+          <Link href="/partner-portal/commercial-requests" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'gap-1.5 text-xs border-white/[0.1] text-slate-300' })}>
               <ArrowLeft className="h-4 w-4" />
               <span>Back to Requests</span>
-            </Button>
-          </Link>
+            </Link>
           <div className="h-4 w-px bg-white/[0.1]" />
           <span className="text-xs text-slate-400 font-medium">New Commercial Assistance</span>
         </div>
@@ -123,10 +121,8 @@ export function NewCommercialRequestForm() {
           </CardContent>
 
           <CardFooter className="justify-between">
-            <Link href="/partner-portal/commercial-requests">
-              <Button type="button" variant="outline" size="md" className="border-white/[0.1] text-slate-300">
-                Cancel
-              </Button>
+            <Link href="/partner-portal/commercial-requests" className={buttonVariants({ variant: 'outline', size: 'md' })}>
+              Cancel
             </Link>
             <Button
               type="submit"

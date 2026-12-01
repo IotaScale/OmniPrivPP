@@ -316,6 +316,9 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-text-size-adjust: 100%;
+    /* Reserve the scrollbar's space so pages don't shift sideways when
+       moving between short and long pages. */
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -531,6 +534,23 @@
 
 .op-fade-in {
   animation: fadeIn 200ms ease both;
+}
+
+/* Menus and popovers: a short drop from their trigger. */
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.op-pop-in {
+  animation: popIn 160ms var(--ease-out) both;
+  transform-origin: top right;
 }
 
 /* Scrollbar (omnipriv.com: thin cyan thumb) */

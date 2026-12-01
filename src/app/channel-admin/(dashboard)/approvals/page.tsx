@@ -62,7 +62,7 @@ export default async function ApprovalsPage({
 }) {
   const staff = await requireStaffSession();
   const sp = await searchParams;
-  const tab: Tab = (['open', 'global', 'partners', 'history'] as const).includes(sp.tab as Tab) ? (sp.tab as Tab) : 'open';
+  const requestedTab = (['open', 'global', 'partners', 'history'] as const).includes(sp.tab as Tab) ? (sp.tab as Tab) : null;
   const page = parsePage(sp.page);
   const search = sp.q?.trim().slice(0, 100);
   const scope = narrowToCountry(staff.scope, sp.country);
@@ -94,6 +94,13 @@ export default async function ApprovalsPage({
     prisma.distributorCountry.count({ where: { AND: [distributorCountryScopeWhere(scope), { status: 'awaiting_global_admin_approval' }] } }),
     prisma.partnerOrganization.count({ where: { AND: [partnerOrgScopeWhere(scope), { affiliation_status: 'pending' }] } }),
   ]);
+
+  // Without an explicit tab, open the first queue that has work in it (the
+  // Global Admin's own queue first). A notification link (?id=) keeps the
+  // request tab, which shows that record whatever its status.
+  const counts: Record<'open' | 'global' | 'partners', number> = { open: openCount, global: globalCount, partners: partnerCount };
+  const preference: ('open' | 'global' | 'partners')[] = staff.isGlobalAdmin ? ['global', 'open', 'partners'] : ['open', 'partners'];
+  const tab: Tab = requestedTab ?? (sp.id ? 'open' : (preference.find((t) => counts[t] > 0) ?? 'open'));
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'open', label: staff.isGlobalAdmin ? 'Waiting for country manager' : 'Waiting for you', count: openCount },

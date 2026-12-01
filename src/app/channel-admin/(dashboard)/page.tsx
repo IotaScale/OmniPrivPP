@@ -3,21 +3,22 @@ import Link from 'next/link';
 import { requireStaffSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { CountryManagerDashboard, GlobalHierarchyOverview } from '@/components/hierarchy/console-dashboards';
-import { DealStatus, LeadAcceptanceStatus, LeadStatus, OrgStatus } from '@prisma/client';
+import { StatCard, formatMoney } from '@/components/hierarchy/ui';
+import { DealStatus, LeadAcceptanceStatus, LeadStatus } from '@prisma/client';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
+import { auditEventLabel, formatRelativeTime } from '@/lib/utils/audit-labels';
 import {
   Building2,
   FileCheck2,
   AlertTriangle,
-  ShieldCheck,
   Inbox,
   Clock,
   RefreshCw,
   ScrollText,
   ArrowRight,
   TrendingUp,
+  Send,
 } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -34,18 +35,17 @@ export default async function ChannelAdminDashboardPage() {
 
   // Query live metrics directly from PostgreSQL
   const [
-    activePartnersCount,
-    newPartnersMonthCount,
+    newOrganizationsMonthCount,
     dealsAwaitingCount,
     conflictsCount,
     pipelineSum,
+    openRequestsCount,
     unassignedLeadsCount,
     slaNearCount,
     upcomingRenewalsCount,
     urgentDeals,
     recentAudits,
   ] = await Promise.all([
-    prisma.partnerOrganization.count({ where: { status: OrgStatus.active } }),
     prisma.partnerOrganization.count({ where: { created_at: { gte: startOfMonth } } }),
     prisma.dealRegistration.count({ where: { status: DealStatus.awaiting_approval } }),
     prisma.dealRegistration.count({
@@ -55,6 +55,7 @@ export default async function ChannelAdminDashboardPage() {
       _sum: { estimated_deal_value: true },
       where: { status: DealStatus.approved },
     }),
+    prisma.commercialRequest.count({ where: { status: { in: ['submitted', 'in_review'] } } }),
     prisma.lead.count({ where: { status: LeadStatus.new } }),
     prisma.leadAssignment.count({
       where: {
@@ -70,6 +71,8 @@ export default async function ChannelAdminDashboardPage() {
       take: 6,
     }),
     prisma.auditEvent.findMany({
+      // Rate-limit counters are bookkeeping, not activity.
+      where: { entity_type: { not: 'auth_throttle' } },
       include: {
         organization: { select: { id: true, display_name: true } },
         actor: { select: { full_name: true, email: true } },
@@ -79,7 +82,7 @@ export default async function ChannelAdminDashboardPage() {
     }),
   ]);
 
-  const pipelineFormatted = (pipelineSum._sum.estimated_deal_value || 0).toLocaleString();
+  const protectedPipeline = pipelineSum._sum.estimated_deal_value || 0;
 
   return (
     <div className="space-y-8">
@@ -90,235 +93,166 @@ export default async function ChannelAdminDashboardPage() {
             Global Operations Console
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Real-time partner health, deal protection reviews, domain conflict resolution, and lead routing.
+            Partner health, deal reviews, domain conflicts and lead routing across every country.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Link href="/channel-admin/deals">
-            <Button variant="primary" size="md" className="gap-2">
-              <FileCheck2 className="h-4 w-4" />
-              <span>Review Deals ({dealsAwaitingCount})</span>
-            </Button>
-          </Link>
-        </div>
+        <Link href="/channel-admin/deals" className={buttonVariants({ variant: 'primary', size: 'md', className: 'gap-2 shrink-0' })}>
+          <FileCheck2 className="h-4 w-4" />
+          <span>Review deals{dealsAwaitingCount > 0 ? ` (${dealsAwaitingCount})` : ''}</span>
+        </Link>
       </div>
 
       {/* Global Admin: countries, country managers, distributors and partners */}
       <GlobalHierarchyOverview />
 
-      {/* 8 Metric Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="bg-slate-900/60 border-slate-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Active Partners
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
-                <Building2 className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-white">{activePartnersCount}</span>
-              <p className="text-xs text-slate-500 mt-1">+{newPartnersMonthCount} joined this month</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-900/60 border-slate-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Deals Awaiting Review
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
-                <Clock className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-white">{dealsAwaitingCount}</span>
-              <p className="text-xs text-slate-500 mt-1">Require Global Admin decision</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-900/60 border-slate-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Domain Conflicts
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
-                <AlertTriangle className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-white">{conflictsCount}</span>
-              <p className="text-xs text-rose-400/80 mt-1">Overlapping customer domain claims</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-900/60 border-slate-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Protected Pipeline Value
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-                <TrendingUp className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-white">${pipelineFormatted}</span>
-              <p className="text-xs text-slate-500 mt-1">Active approved deal protection</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-900/60 border-slate-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Unassigned Leads
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-                <Inbox className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-white">{unassignedLeadsCount}</span>
-              <p className="text-xs text-slate-500 mt-1">Inbound prospects awaiting routing</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-900/60 border-slate-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Leads Near SLA Breach
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
-                <Clock className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-white">{slaNearCount}</span>
-              <p className="text-xs text-slate-500 mt-1">&lt; 48 hours remaining on acceptance</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-900/60 border-slate-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Upcoming Renewals
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
-                <RefreshCw className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-white">{upcomingRenewalsCount}</span>
-              <p className="text-xs text-slate-500 mt-1">Cross-partner subscriptions due</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-900/60 border-slate-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                System Mode
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-                <ShieldCheck className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-white">Live</span>
-              <p className="text-xs text-emerald-400/90 mt-1">PostgreSQL relational source of truth</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      {/* Deals, leads and commercial work */}
+      <section className="space-y-4" aria-labelledby="operations-heading">
+        <h2 id="operations-heading" className="text-sm font-bold uppercase tracking-wider text-slate-400">
+          Deals, leads &amp; renewals
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard
+            label="Deals awaiting review"
+            value={dealsAwaitingCount}
+            hint={dealsAwaitingCount > 0 ? 'Need a Global Admin decision' : 'Queue is clear'}
+            icon={Clock}
+            tone={dealsAwaitingCount > 0 ? 'amber' : 'emerald'}
+            href="/channel-admin/deals"
+          />
+          <StatCard
+            label="Domain conflicts"
+            value={conflictsCount}
+            hint={conflictsCount > 0 ? 'Overlapping customer domain claims' : 'No overlapping claims'}
+            icon={AlertTriangle}
+            tone={conflictsCount > 0 ? 'rose' : 'emerald'}
+            href="/channel-admin/deal-conflicts"
+          />
+          <StatCard
+            label="Protected pipeline"
+            value={protectedPipeline > 0 ? formatMoney(protectedPipeline) : '$0'}
+            hint="Approved deals under 90-day protection"
+            icon={TrendingUp}
+            tone="emerald"
+            href="/channel-admin/deals"
+          />
+          <StatCard
+            label="Open requests"
+            value={openRequestsCount}
+            hint="Trials, POCs and quotes to review"
+            icon={Send}
+            tone={openRequestsCount > 0 ? 'amber' : 'cyan'}
+            href="/channel-admin/commercial-requests"
+          />
+          <StatCard
+            label="Unassigned leads"
+            value={unassignedLeadsCount}
+            hint="Inbound prospects awaiting routing"
+            icon={Inbox}
+            tone={unassignedLeadsCount > 0 ? 'amber' : 'cyan'}
+            href="/channel-admin/leads"
+          />
+          <StatCard
+            label="Leads near SLA breach"
+            value={slaNearCount}
+            hint="Under 48 hours left to accept"
+            icon={Clock}
+            tone={slaNearCount > 0 ? 'rose' : 'cyan'}
+            href="/channel-admin/leads"
+          />
+          <StatCard
+            label="Upcoming renewals"
+            value={upcomingRenewalsCount}
+            hint="Customer subscriptions coming due"
+            icon={RefreshCw}
+            href="/channel-admin/renewals"
+          />
+          <StatCard
+            label="New this month"
+            value={newOrganizationsMonthCount}
+            hint="Distributors and partners registered"
+            icon={Building2}
+            href="/channel-admin/partners"
+          />
+        </div>
+      </section>
 
       {/* Two Column Layout: Urgent Queue & Audit Events */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Urgent Deals Queue (2 Cols) */}
         <div className="lg:col-span-2">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
+          <Card className="h-full">
+            <CardHeader className="flex flex-row items-start justify-between gap-4">
+              <div className="min-w-0">
                 <CardTitle className="flex items-center gap-2">
-                  <FileCheck2 className="h-4 w-4 text-cyan-400" />
-                  <span>Pending Deal Approval & Conflict Queue</span>
+                  <FileCheck2 className="h-4 w-4 text-cyan-400 shrink-0" />
+                  <span>Deals awaiting a decision</span>
                 </CardTitle>
-                <CardDescription>
-                  Opportunities submitted by partners awaiting approval or conflict resolution.
-                </CardDescription>
+                <CardDescription>Partner opportunities waiting for approval, conflicts first.</CardDescription>
               </div>
-              <Link href="/channel-admin/deals" className="text-xs text-cyan-400 hover:text-cyan-300 font-medium">
-                View all ({dealsAwaitingCount}) &rarr;
-              </Link>
+              {dealsAwaitingCount > 0 && (
+                <Link
+                  href="/channel-admin/deals"
+                  className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-cyan-400 hover:underline underline-offset-2"
+                >
+                  View all ({dealsAwaitingCount}) <ArrowRight className="h-3 w-3" />
+                </Link>
+              )}
             </CardHeader>
             <CardContent>
               {urgentDeals.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-500">
-                  No deals currently awaiting approval in the queue.
+                <div className="py-10 text-center space-y-1">
+                  <p className="text-sm font-semibold text-ink">No deals waiting</p>
+                  <p className="text-xs text-slate-500">New partner registrations will appear here for review.</p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-800">
+                <ul className="divide-y divide-slate-800 -my-2">
                   {urgentDeals.map((deal) => (
-                    <div
+                    <li
                       key={deal.id}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/30 -mx-6 px-6 transition-colors"
+                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <Link
                             href={`/channel-admin/deals?id=${deal.id}`}
-                            className="font-medium text-slate-200 hover:text-cyan-400 text-sm"
+                            className="font-semibold text-ink hover:text-brand-ink text-sm"
                           >
                             {deal.customer_legal_name}
                           </Link>
-                          <span className="text-xs font-mono text-slate-500">
+                          <span className="text-xs font-mono text-slate-500 whitespace-nowrap">
                             {deal.public_reference}
                           </span>
                           {deal.conflict_detected && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30 inline-flex items-center gap-1">
                               <AlertTriangle className="h-3 w-3" />
-                              CONFLICT
+                              Conflict
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-3 text-xs text-slate-400">
-                          <span className="text-slate-300 font-medium">
-                            {deal.organization.display_name}
-                          </span>
-                          <span>•</span>
-                          <span className="font-mono text-cyan-400">{deal.customer_domain}</span>
-                          <span>•</span>
-                          <span>
-                            {deal.currency} {deal.estimated_deal_value?.toLocaleString() || 'TBD'}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
+                          <span className="text-slate-300 font-medium">{deal.organization.display_name}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono text-brand-ink">{deal.customer_domain}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="whitespace-nowrap">
+                            {deal.estimated_deal_value
+                              ? `${deal.currency} ${deal.estimated_deal_value.toLocaleString()}`
+                              : 'Value not given'}
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 self-end sm:self-center">
-                        <Link href={`/channel-admin/deals?id=${deal.id}`}>
-                          <Button variant="primary" size="sm" className="h-7 text-xs">
-                            <span>Review & Decide</span>
-                            <ArrowRight className="h-3 w-3 ml-1" />
-                          </Button>
-                        </Link>
-                      </div>
-                    </div>
+                      <Link
+                        href={`/channel-admin/deals?id=${deal.id}`}
+                        className={buttonVariants({ variant: 'primary', size: 'sm', className: 'self-start sm:self-center shrink-0 gap-1' })}
+                      >
+                        Review
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
             </CardContent>
           </Card>
@@ -326,43 +260,48 @@ export default async function ChannelAdminDashboardPage() {
 
         {/* Audit Log Activity (1 Col) */}
         <div>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
+          <Card className="h-full">
+            <CardHeader className="flex flex-row items-start justify-between gap-4">
+              <div className="min-w-0">
                 <CardTitle className="flex items-center gap-2">
-                  <ScrollText className="h-4 w-4 text-cyan-400" />
-                  <span>Channel Audit Trail</span>
+                  <ScrollText className="h-4 w-4 text-cyan-400 shrink-0" />
+                  <span>Recent activity</span>
                 </CardTitle>
-                <CardDescription>Live forensic log.</CardDescription>
+                <CardDescription>Latest entries in the audit log.</CardDescription>
               </div>
-              <Link href="/channel-admin/audit" className="text-xs text-cyan-400 hover:text-cyan-300 font-medium">
-                Full log &rarr;
+              <Link
+                href="/channel-admin/audit-log"
+                className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-cyan-400 hover:underline underline-offset-2"
+              >
+                Full log <ArrowRight className="h-3 w-3" />
               </Link>
             </CardHeader>
             <CardContent>
               {recentAudits.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-500">
-                  No audit events recorded yet.
-                </div>
+                <div className="py-6 text-center text-xs text-slate-500">No activity recorded yet.</div>
               ) : (
-                <div className="space-y-3.5">
+                <ol className="space-y-3.5">
                   {recentAudits.map((event) => (
-                    <div key={event.id} className="text-xs space-y-0.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-200">
-                          {event.event_type}
+                    <li key={event.id} className="text-xs space-y-0.5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="font-semibold text-slate-200" title={event.event_type}>
+                          {auditEventLabel(event.event_type)}
                         </span>
-                        <span className="text-[10px] text-slate-500 font-mono">
-                          {new Date(event.created_at).toLocaleTimeString()}
-                        </span>
+                        <time
+                          dateTime={new Date(event.created_at).toISOString()}
+                          title={new Date(event.created_at).toLocaleString('en-US')}
+                          className="shrink-0 text-[11px] text-slate-500"
+                        >
+                          {formatRelativeTime(event.created_at, now)}
+                        </time>
                       </div>
                       <div className="text-[11px] text-slate-400 truncate">
-                        {event.organization?.display_name ? `Org: ${event.organization.display_name} • ` : ''}
                         {event.actor?.full_name || 'System'}
+                        {event.organization?.display_name ? ` · ${event.organization.display_name}` : ''}
                       </div>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ol>
               )}
             </CardContent>
           </Card>

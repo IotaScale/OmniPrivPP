@@ -6,7 +6,7 @@ import { getDistributorContext, loadPartnerHierarchyInfo } from '@/lib/hierarchy
 import { DistributorDashboard } from '@/components/hierarchy/distributor-dashboard';
 import { AffiliationStatusBadge } from '@/components/hierarchy/ui';
 import { DealStatus, LeadAcceptanceStatus } from '@prisma/client';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import {
   FilePlus2,
@@ -235,31 +235,19 @@ export default async function PartnerDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/partner-portal/deals/new">
-            <Button
-              variant="primary"
-              size="sm"
-              className="gap-1.5 text-xs font-semibold shadow-sm"
-            >
+          <Link href="/partner-portal/deals/new" className={buttonVariants({ variant: 'primary', size: 'sm', className: 'gap-1.5 text-xs font-semibold shadow-sm' })}>
               <FilePlus2 className="h-3.5 w-3.5" />
               <span>Register a Deal</span>
-            </Button>
-          </Link>
-          <Link href="/partner-portal/leads">
-            <Button variant="outline" size="sm" className="text-xs border-slate-700/80 text-slate-300">
+            </Link>
+          <Link href="/partner-portal/leads" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'text-xs border-slate-700/80 text-slate-300' })}>
               <span>View Leads</span>
-            </Button>
-          </Link>
-          <Link href="/partner-portal/commercial-requests/new">
-            <Button variant="outline" size="sm" className="text-xs border-slate-700/80 text-slate-300">
+            </Link>
+          <Link href="/partner-portal/commercial-requests/new" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'text-xs border-slate-700/80 text-slate-300' })}>
               <span>Request Trial / POC</span>
-            </Button>
-          </Link>
-          <Link href="/partner-portal/team">
-            <Button variant="ghost" size="sm" className="text-xs text-slate-400 hover:text-white">
+            </Link>
+          <Link href="/partner-portal/team" className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'text-xs text-slate-400 hover:text-white' })}>
               <span>Invite Team</span>
-            </Button>
-          </Link>
+            </Link>
         </div>
       </div>
 
@@ -369,11 +357,9 @@ export default async function PartnerDashboardPage() {
                     </div>
                   </div>
 
-                  <Link href={`/partner-portal/deals/${deal.id}`}>
-                    <Button variant="ghost" size="sm" className="text-xs text-slate-400 hover:text-white">
+                  <Link href={`/partner-portal/deals/${deal.id}`} className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'text-xs text-slate-400 hover:text-white' })}>
                       Details
-                    </Button>
-                  </Link>
+                    </Link>
                 </div>
               ))}
             </div>
@@ -391,12 +377,10 @@ export default async function PartnerDashboardPage() {
                   Register customer opportunities requesting Privileged Access Management to lock in exclusive margin protection and prevent internal channel conflict.
                 </p>
               </div>
-              <Link href="/partner-portal/deals/new">
-                <Button variant="primary" size="sm" className="gap-2 text-xs font-semibold">
+              <Link href="/partner-portal/deals/new" className={buttonVariants({ variant: 'primary', size: 'sm', className: 'gap-2 text-xs font-semibold' })}>
                   <FilePlus2 className="h-3.5 w-3.5" />
                   <span>Register a Deal</span>
-                </Button>
-              </Link>
+                </Link>
             </div>
           )}
         </div>
@@ -532,15 +516,16 @@ export default async function PartnerDashboardPage() {
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-slate-800">
-                  <Link href={tool.href}>
-                    <Button
-                      variant={tool.primary ? 'primary' : 'outline'}
-                      size="sm"
-                      className="w-full text-xs font-semibold justify-between"
-                    >
-                      <span>{tool.ctaText}</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Button>
+                  <Link
+                    href={tool.href}
+                    className={buttonVariants({
+                      variant: tool.primary ? 'primary' : 'outline',
+                      size: 'sm',
+                      className: 'w-full text-xs font-semibold justify-between',
+                    })}
+                  >
+                    <span>{tool.ctaText}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
               </div>

@@ -13,7 +13,7 @@ import {
 } from '@/lib/utils/admin-delete-guards';
 import { ConfirmDelete } from '@/components/ui/confirm-delete';
 import { Building2, ArrowLeft, Award, Users, ShieldCheck, Mail, Globe, MapPin, CheckCircle2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge, OrgStatusBadge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 
@@ -83,12 +83,10 @@ export default async function AdminPartnerDetailPage({
     return (
       <div className="max-w-6xl mx-auto py-16 text-center space-y-4">
         <p className="text-sm text-slate-400">This partner organization no longer exists.</p>
-        <Link href="/channel-admin/partners">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+        <Link href="/channel-admin/partners" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'gap-1.5 text-xs' })}>
             <ArrowLeft className="h-4 w-4" />
             <span>Back to All Partners</span>
-          </Button>
-        </Link>
+          </Link>
       </div>
     );
   }
@@ -112,12 +110,10 @@ export default async function AdminPartnerDetailPage({
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Back button */}
       <div className="flex items-center gap-3">
-        <Link href="/channel-admin/partners">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+        <Link href="/channel-admin/partners" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'gap-1.5 text-xs' })}>
             <ArrowLeft className="h-4 w-4" />
             <span>Back to All Partners</span>
-          </Button>
-        </Link>
+          </Link>
       </div>
 
       {/* Partner Overview Header */}

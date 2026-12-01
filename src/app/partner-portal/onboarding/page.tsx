@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { requirePartnerSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { CheckSquare, CheckCircle2, Circle, ArrowRight, BookOpen, FileSpreadsheet, Award, Users2, ShieldCheck } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 
 export const dynamic = 'force-dynamic';
@@ -150,15 +150,12 @@ export default async function PartnerOnboardingPage() {
             </div>
 
             <div className="sm:shrink-0 self-end sm:self-center">
-              <Link href={step.href}>
-                <Button
-                  variant={step.completed ? 'ghost' : 'outline'}
-                  size="sm"
-                  className="text-xs gap-1.5"
-                >
-                  <span>{step.cta}</span>
-                  <ArrowRight className="h-3 w-3" />
-                </Button>
+              <Link
+                href={step.href}
+                className={buttonVariants({ variant: step.completed ? 'ghost' : 'outline', size: 'sm', className: 'text-xs gap-1.5' })}
+              >
+                <span>{step.cta}</span>
+                <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
           </div>

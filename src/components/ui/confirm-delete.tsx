@@ -266,7 +266,7 @@ export function ConfirmDelete({
                   {error && (
                     <div
                       role="alert"
-                      className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-[0.8125rem] text-rose-700 dark:text-rose-300"
+                      className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-[0.8125rem] text-rose-400 dark:text-rose-300"
                     >
                       {error}
                     </div>

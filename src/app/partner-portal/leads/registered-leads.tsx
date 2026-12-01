@@ -5,7 +5,7 @@ import { Inbox, ArrowRight } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import type { DataScope } from '@/lib/hierarchy/scope';
 import { leadScopeWhere } from '@/lib/hierarchy/scope';
-import { StatusBadge } from '@/components/ui/badge';
+import { StatusBadge, humanizeStatus } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   DataTable,
@@ -99,7 +99,7 @@ export async function RegisteredLeadsTable({
         query={search}
         hidden={{ view }}
         searchPlaceholder="Search reference, company or email"
-        selects={[{ name: 'status', label: 'Status', value: status, options: Object.values(LeadStatus).map((s) => ({ value: s, label: s })) }]}
+        selects={[{ name: 'status', label: 'Status', value: status, options: Object.values(LeadStatus).map((s) => ({ value: s, label: humanizeStatus(s) })) }]}
       />
       <Card>
         <CardContent className="p-0">
@@ -120,7 +120,7 @@ export async function RegisteredLeadsTable({
                   <th className={thClass}>Lead</th>
                   <th className={thClass}>Contact</th>
                   {view === 'network' && <th className={thClass}>Partner</th>}
-                  <th className={thClass}>Working it</th>
+                  <th className={`${thClass} hidden xl:table-cell`}>Working it</th>
                   <th className={thClass}>Status</th>
                   <th className={`${thClass} text-right`}>
                     <span className="sr-only">Open</span>
@@ -140,12 +140,12 @@ export async function RegisteredLeadsTable({
                     <div className="font-mono text-[11px] text-cyan-400 whitespace-nowrap">{l.public_reference}</div>
                     <div className="text-slate-500">{l.country}{l.product_interest ? ` · ${l.product_interest}` : ''}</div>
                   </td>
-                  <td className={`${tdClass} min-w-[10rem]`}>
-                    <div className="text-slate-200">{l.contact_first_name} {l.contact_last_name}</div>
-                    <div className="text-slate-500 break-all">{l.contact_email}</div>
+                  <td className={`${tdClass} max-w-[13rem]`}>
+                    <div className="text-slate-200 truncate">{l.contact_first_name} {l.contact_last_name}</div>
+                    <div className="text-slate-500 truncate" title={l.contact_email}>{l.contact_email}</div>
                   </td>
-                  {view === 'network' && <td className={tdClass}>{l.owner_organization?.display_name ?? 'OmniPriv'}</td>}
-                  <td className={tdClass}>
+                  {view === 'network' && <td className={`${tdClass} min-w-[8rem]`}>{l.owner_organization?.display_name ?? 'OmniPriv'}</td>}
+                  <td className={`${tdClass} min-w-[8rem] hidden xl:table-cell`}>
                     {l.assignments[0] ? (
                       <>
                         <div className="text-slate-200">{l.assignments[0].organization.display_name}</div>

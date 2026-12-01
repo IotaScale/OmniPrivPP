@@ -145,18 +145,8 @@ export default async function PartnerPortalLayout({
         />
       </div>
 
-      {/* Quick Deal Registration CTA in Sidebar */}
-      {canOperate && (
-        <div className="px-3 pt-3 pb-3 border-t border-line">
-          <Link
-            href="/partner-portal/deals/new"
-            className={buttonVariants({ variant: 'primary', size: 'md', className: 'w-full' })}
-          >
-            <PlusCircle className="h-4 w-4" />
-            <span>Register a Deal</span>
-          </Link>
-        </div>
-      )}
+      {/* "Register a Deal" lives in the Sales menu and the top bar; a third
+          copy here only took menu space on laptop screens. */}
 
       {/* Authenticated User Profile & Sign Out Footer */}
       <div className="px-3 py-3 border-t border-line flex items-center gap-3">
@@ -233,7 +223,7 @@ export default async function PartnerPortalLayout({
           className={buttonVariants({ variant: 'primary', size: 'sm', className: 'hidden sm:inline-flex' })}
         >
           <PlusCircle className="h-4 w-4" />
-          <span>New Registration</span>
+          <span>Register a Deal</span>
         </Link>
       )}
     </>

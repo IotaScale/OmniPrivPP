@@ -6,7 +6,7 @@ import { prisma } from '@/lib/db';
 import { findDealMatches } from '@/lib/utils/domain';
 import { getPortalScope } from '@/lib/hierarchy/portal-context';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import {
   ArrowLeft,
@@ -117,12 +117,10 @@ export default async function PartnerDealDetailPage({
       {/* Back button & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Link href="/partner-portal/deals">
-            <Button variant="outline" size="sm" className="gap-1.5">
+          <Link href="/partner-portal/deals" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'gap-1.5' })}>
               <ArrowLeft className="h-4 w-4" />
               <span>Back to Deals</span>
-            </Button>
-          </Link>
+            </Link>
           <div className="h-4 w-px bg-slate-800" />
           <span className="font-mono text-xs text-slate-400">{deal.public_reference}</span>
         </div>

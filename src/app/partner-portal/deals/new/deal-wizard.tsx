@@ -3,7 +3,7 @@
 import React, { useState, useActionState } from 'react';
 import Link from 'next/link';
 import { submitDealRegistrationAction } from '@/lib/actions/deals';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
@@ -285,10 +285,8 @@ export function DealRegistrationWizard({ initialData }: { initialData?: InitialD
             </CardContent>
 
             <CardFooter className="justify-between">
-              <Link href="/partner-portal/deals">
-                <Button type="button" variant="outline" size="md" className="border-white/[0.1] text-slate-300">
-                  Cancel
-                </Button>
+              <Link href="/partner-portal/deals" className={buttonVariants({ variant: 'outline', size: 'md' })}>
+                Cancel
               </Link>
               <Button
                 type="button"

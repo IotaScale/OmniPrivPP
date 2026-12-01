@@ -411,3 +411,20 @@ Goal: nothing sensitive reachable from the browser or the shipped code, and the 
 **Password reset / invite redirect**: after setting a password, any session in that browser is ended. Country Managers and Global Admins go to `/channel-admin/login?reset=1`, partners and team members to `/sign-in?reset=1`, each with a "password set" message. The client-side minimum length matches the 10-character policy.
 
 **Tests**: `src/tests/integration/email-and-reset.test.ts` (email after commit, no email on rollback, redirect per role, cookies cleared). 112 unit tests, 28 integration tests and `next build` pass. Checked in the browser on a local production build: skeleton on navigation, pending tab and menu states, certifications 404, email warning, no console errors.
+
+## 18. UI / UX polish (2026-12-01)
+
+Audited the console and portal at laptop (1024 px), phone and dark mode, then fixed what got in the way:
+
+- **Console navigation**: 18 Global Admin tabs only had room for 8, and the rest (including Assignments with a badge) were hidden off-screen. Tabs that don't fit now go into a "More" menu whose badge totals the hidden ones (`admin-nav.tsx`, measured with `ResizeObserver`; closes on Escape, outside click and navigation).
+- **Global Admin overview**: the second metric grid duplicated "Partners" with a different number and showed a "PostgreSQL" system card; it is now "Deals, leads & renewals" with linked cards (open requests replace the system card, "New this month" replaces the duplicate). Red/amber tones only when the number is non-zero. "Recent activity" shows readable event names and relative times (`src/lib/utils/audit-labels.ts`) and leaves out rate-limit counters. All stat cards have a hover state when they link somewhere.
+- **Deals tables** (console and portal): status filters wrap instead of scrolling out of view (`src/components/ui/list-controls.tsx`), columns fit a laptop screen (overlap shown under status; dates merged; less important columns from `xl`/`2xl`), references and values don't wrap, dates use one format.
+- **Default tabs**: Approvals and Leads open on the first tab that has items (the Global Admin's own queue first); notification links with `?id=` keep their tab.
+- **Filters**: dropdowns apply as soon as they change (`auto-submit-select.tsx`); Apply still works without JavaScript.
+- **Distributor dashboard**: header no longer squeezed beside the buttons; "Review approvals (n)" only when something waits; Won/Deals cards read "$0" / "No open pipeline" instead of dashes; recent registrations and deals are clickable rows with proper status labels.
+- **Portal chrome**: the top-bar button reads "Register a Deal" (was "New Registration"); the duplicate sidebar button was removed so the menu has room on laptop screens.
+- **Status badges**: labels for lead and request statuses (`New`, `Assigned`, `Submitted`…) and a readable fallback for any other code.
+- **Accessibility**: links no longer wrap `<button>` elements (11 files); light-mode text that used inverted `*-700` shades (email banner, dialog errors) now uses the theme-safe shade; `scrollbar-gutter: stable` stops pages shifting sideways.
+- **Sign-in**: shorter staff link in the footer.
+
+**Tests**: `src/tests/unit/audit-labels.test.ts`. 117 unit tests, 28 integration tests, `tsc`, ESLint (no errors) and `next build` pass. Checked in the browser at 1024 px, phone width and dark mode.

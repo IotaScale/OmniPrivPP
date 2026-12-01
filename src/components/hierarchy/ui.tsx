@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { LinkPendingIndicator } from '@/components/ui/link-pending';
 import { fieldBaseClass, fieldStateClass } from '@/components/ui/field-styles';
+import { AutoSubmitSelect } from './auto-submit-select';
 import { ASSIGNMENT_STATUS_LABELS, AFFILIATION_STATUS_LABELS } from '@/lib/hierarchy/approval-rules';
 
 /*
@@ -127,7 +128,11 @@ export function StatCard({
     sky: 'bg-sky-500/10 border-sky-500/20 text-sky-400',
   };
   const body = (
-    <Card className="bg-slate-900/60 border-slate-800 h-full">
+    <Card
+      className={`bg-slate-900/60 border-slate-800 h-full ${
+        href ? 'transition-colors duration-200 group-hover:border-brand/40 group-hover:bg-surface-hover/40' : ''
+      }`}
+    >
       <CardContent className="pt-6">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{label}</span>
@@ -143,7 +148,7 @@ export function StatCard({
     </Card>
   );
   return href ? (
-    <Link href={href} className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+    <Link href={href} className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
       {body}
     </Link>
   ) : (
@@ -203,8 +208,8 @@ export function DataTable({ head, children }: { head: React.ReactNode; children:
   );
 }
 
-export const thClass = 'py-3 px-4 font-semibold whitespace-nowrap';
-export const tdClass = 'py-3 px-4 align-top';
+export const thClass = 'py-3 px-3 first:pl-4 last:pr-4 font-semibold whitespace-nowrap';
+export const tdClass = 'py-3 px-3 first:pl-4 last:pr-4 align-top';
 
 /**
  * Underlined tab bar (matches the console navigation). Horizontal overflow
@@ -407,14 +412,14 @@ export function FilterBar({
       {selects.map((s) => (
         <label key={s.name} className="flex flex-col gap-1 lg:w-52">
           <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-ink-subtle">{s.label}</span>
-          <select name={s.name} defaultValue={s.value ?? ''} className={`${control} px-3 cursor-pointer`}>
+          <AutoSubmitSelect name={s.name} defaultValue={s.value ?? ''} className={`${control} px-3 cursor-pointer`}>
             <option value="">All</option>
             {s.options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
             ))}
-          </select>
+          </AutoSubmitSelect>
         </label>
       ))}
       <button

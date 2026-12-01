@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { requirePartnerSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Inbox, AlertTriangle, ArrowRight } from 'lucide-react';
 import { evaluateLeadSla } from '@/lib/utils/sla';
@@ -31,8 +31,10 @@ export default async function PartnerLeadsPage({
     redirect('/partner-portal/countries');
   }
 
-  const view: LeadsView =
-    params.view === 'registered' || (params.view === 'network' && isDistributor) ? params.view : 'assigned';
+  const requestedView: LeadsView | null =
+    params.view === 'assigned' || params.view === 'registered' || (params.view === 'network' && isDistributor)
+      ? params.view
+      : null;
 
   const [assignedCount, registeredCount, networkCount] = await Promise.all([
     prisma.leadAssignment.count({ where: { partner_organization_id: orgId } }),
@@ -44,6 +46,10 @@ export default async function PartnerLeadsPage({
       : Promise.resolve(0),
   ]);
   const counts = { assigned: assignedCount, registered: registeredCount, network: networkCount };
+
+  // Without an explicit tab, open the first one that has leads in it.
+  const candidates: LeadsView[] = isDistributor ? ['assigned', 'registered', 'network'] : ['assigned', 'registered'];
+  const view: LeadsView = requestedView ?? candidates.find((v) => counts[v] > 0) ?? 'assigned';
 
   if (view !== 'assigned' && scope) {
     return (
@@ -174,12 +180,10 @@ export default async function PartnerLeadsPage({
                           <StatusBadge status={assignment.current_status} />
                         </td>
                         <td className="py-3.5 px-4 text-right">
-                          <Link href={`/partner-portal/leads/${assignment.id}`}>
-                            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs">
+                          <Link href={`/partner-portal/leads/${assignment.id}`} className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-7 px-2 text-xs' })}>
                               <span>Work Lead</span>
                               <ArrowRight className="h-3 w-3 ml-1" />
-                            </Button>
-                          </Link>
+                            </Link>
                         </td>
                       </tr>
                     );

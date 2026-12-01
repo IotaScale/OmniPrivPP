@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { requirePartnerSession } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { PartnerLeadActions } from './lead-actions';
 import { evaluateLeadSla } from '@/lib/utils/sla';
@@ -57,12 +57,10 @@ export default async function PartnerLeadDetailPage({
       {/* Header and Back Button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Link href="/partner-portal/leads">
-            <Button variant="outline" size="sm" className="gap-1.5">
+          <Link href="/partner-portal/leads" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'gap-1.5' })}>
               <ArrowLeft className="h-4 w-4" />
               <span>Back to Leads</span>
-            </Button>
-          </Link>
+            </Link>
           <div className="h-4 w-px bg-slate-800" />
           <span className="font-mono text-xs text-slate-400">
             {assignment.lead.public_reference}
