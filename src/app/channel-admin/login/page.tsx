@@ -11,7 +11,9 @@ import { ArrowRight, ShieldAlert } from 'lucide-react';
 
 export default function ChannelAdminLoginPage() {
   const [state, formAction, isPending] = useActionState(signInAdminAction, undefined);
-  const sessionExpired = useSearchParams().get('expired') === '1';
+  const params = useSearchParams();
+  const sessionExpired = params.get('expired') === '1';
+  const passwordSet = params.get('reset') === '1';
 
   return (
     <AuthShell
@@ -37,7 +39,12 @@ export default function ChannelAdminLoginPage() {
       </div>
 
       <div className={authCardClass}>
-        {sessionExpired && !state?.error && (
+        {passwordSet && !state?.error && (
+          <div role="status" className="mb-6 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[0.8125rem]">
+            Your password has been set. Sign in with your new password.
+          </div>
+        )}
+        {sessionExpired && !passwordSet && !state?.error && (
           <div role="status" className="mb-6 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-[0.8125rem]">
             For your security you were signed out because your password changed. Please sign in again.
           </div>

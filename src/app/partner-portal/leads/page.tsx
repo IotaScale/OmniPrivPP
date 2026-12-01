@@ -81,7 +81,7 @@ export default async function PartnerLeadsPage({
                   No leads have been assigned to your company yet
                 </h4>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
-                  OmniPriv Channel Operations assigns inbound customer demand based on partner tier, technical certifications, and regional focus.
+                  OmniPriv Channel Operations assigns inbound customer demand based on partner tier, specialization, and regional focus.
                 </p>
               </div>
             </div>

@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { LinkPendingIndicator } from '@/components/ui/link-pending';
 
 export interface AdminNavLink {
   label: string;
@@ -43,6 +44,7 @@ export function AdminNav({ links, label = 'Admin console' }: { links: AdminNavLi
                 {link.badge}
               </span>
             )}
+            {!link.external && <LinkPendingIndicator variant="bar" />}
           </LinkTag>
         );
       })}

@@ -360,7 +360,7 @@ export function TeamManagementClient({
             </div>
 
             <p className="text-xs text-slate-400 leading-relaxed">
-              New team members can register customer deals, manage renewals, and complete technical certifications under your partner account.
+              New team members can register customer deals and manage renewals under your partner account.
             </p>
 
             <form onSubmit={handleInvite} className="space-y-4">

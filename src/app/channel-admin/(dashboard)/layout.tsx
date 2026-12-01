@@ -30,6 +30,7 @@ import { staffNotificationWhere } from '@/lib/notifications';
 import { OmniPrivLogo } from '@/components/ui/omnipriv-logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { AdminNav } from './admin-nav';
+import { isEmailConfigured } from '@/lib/email/mailer';
 
 export const dynamic = 'force-dynamic';
 
@@ -191,6 +192,17 @@ export default async function ChannelAdminDashboardLayout({
 
       {/* Main Container */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 min-w-0">
+        {isGlobalAdmin && !isEmailConfigured() && (
+          <div
+            role="status"
+            className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[0.8125rem] leading-relaxed text-amber-700 dark:text-amber-300"
+          >
+            <strong className="font-semibold">Email delivery is off.</strong> The server has no SMTP settings, so
+            invitations, password-reset links and notifications are not emailed. Invite dialogs show a single-use link
+            to share instead. Set <code className="font-mono">SMTP_HOST</code>, <code className="font-mono">SMTP_USER</code>{' '}
+            and <code className="font-mono">SMTP_PASSWORD</code> in the hosting environment to turn email on.
+          </div>
+        )}
         {children}
       </main>
 

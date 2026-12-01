@@ -10,8 +10,6 @@ import {
   Inbox,
   RefreshCw,
   FileQuestion,
-  // GraduationCap,
-  Award,
   TrendingUp,
   // Megaphone,
   // Calendar,
@@ -29,6 +27,7 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { SUPPORT_SSO_PATH } from '@/lib/auth/support-sso-path';
+import { LinkPendingIndicator } from '@/components/ui/link-pending';
 
 interface NavItem {
   label: string;
@@ -112,17 +111,6 @@ export function PartnerSidebarNav({
           label: 'Onboarding Checklist',
           href: '/partner-portal/onboarding',
           icon: CheckSquare,
-        },
-        // Hidden from the partner nav for now (page still exists at its URL):
-        // {
-        //   label: 'Learning',
-        //   href: '/partner-portal/learning',
-        //   icon: GraduationCap,
-        // },
-        {
-          label: 'Certifications',
-          href: '/partner-portal/certifications',
-          icon: Award,
         },
         {
           label: 'Joint Business Plan',
@@ -265,6 +253,7 @@ export function PartnerSidebarNav({
         >
           <LayoutDashboard className="h-4 w-4 shrink-0" />
           <span>Dashboard</span>
+          <LinkPendingIndicator className="ml-auto" />
         </Link>
       </div>
 
@@ -291,11 +280,14 @@ export function PartnerSidebarNav({
                     <Icon className="h-4 w-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </div>
-                  {item.badge !== undefined && (
-                    <span className="ml-2 min-w-5 h-5 px-1.5 inline-flex items-center justify-center text-[0.6875rem] font-bold rounded-full bg-brand text-on-brand shrink-0">
-                      {item.badge}
-                    </span>
-                  )}
+                  <span className="ml-2 flex shrink-0 items-center gap-2">
+                    {!isExternal && <LinkPendingIndicator />}
+                    {item.badge !== undefined && (
+                      <span className="min-w-5 h-5 px-1.5 inline-flex items-center justify-center text-[0.6875rem] font-bold rounded-full bg-brand text-on-brand shrink-0">
+                        {item.badge}
+                      </span>
+                    )}
+                  </span>
                 </LinkTag>
               );
             })}

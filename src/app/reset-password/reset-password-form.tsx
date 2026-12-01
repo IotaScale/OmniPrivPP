@@ -40,7 +40,7 @@ export function ResetPasswordForm({ token, isInvite, email }: { token: string; i
           type="password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={10}
           placeholder="At least 10 characters, with letters and numbers"
         />
 
@@ -50,7 +50,7 @@ export function ResetPasswordForm({ token, isInvite, email }: { token: string; i
           type="password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={10}
           placeholder="Re-enter password"
         />
 

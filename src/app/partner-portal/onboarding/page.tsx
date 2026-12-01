@@ -88,14 +88,6 @@ export default async function PartnerOnboardingPage() {
       href: '/partner-portal/team',
       cta: teamCount > 1 ? `${teamCount} Members Active` : 'Invite Colleague',
     },
-    {
-      id: 9,
-      title: 'Assessment & Program Completion Certificate',
-      description: 'Verify your partner technical and commercial readiness to advance to Silver tier.',
-      completed: dealCount > 0 && teamCount > 1,
-      href: '/partner-portal/certifications',
-      cta: 'View Certifications',
-    },
   ];
 
   const completedCount = onboardingSteps.filter((s) => s.completed).length;
@@ -118,7 +110,7 @@ export default async function PartnerOnboardingPage() {
       <div className="p-6 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
         <div className="flex items-center justify-between text-xs">
           <span className="font-semibold text-white">Overall Onboarding Readiness</span>
-          <span className="font-mono text-cyan-400 font-bold">{completedCount} of 9 Completed ({progressPercent}%)</span>
+          <span className="font-mono text-cyan-400 font-bold">{completedCount} of {onboardingSteps.length} Completed ({progressPercent}%)</span>
         </div>
         <div className="w-full h-2 rounded-full bg-slate-950 overflow-hidden border border-slate-800">
           <div

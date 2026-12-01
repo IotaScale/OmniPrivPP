@@ -393,3 +393,21 @@ Goal: nothing sensitive reachable from the browser or the shipped code, and the 
 - MFA for Global Admin / Country Manager accounts.
 - Remove the dead `NEXT_PUBLIC_SUPABASE_ANON_KEY` from `.env`.
 - Dev-only advisories (vitest, Prisma CLI tooling) and a zod v4 upgrade can be done separately; none ship to the browser.
+
+## 17. Speed, certifications, email and password-reset fixes (2026-12-01)
+
+**Slow navigation**
+- Cause: the app ran in Vercel's default US East region (`iad1`) while the database is in Mumbai (`ap-south-1`), about 200 ms per query, with several queries per page. `vercel.json` now pins functions to `bom1` (Mumbai), next to the database.
+- No route had a `loading.tsx`, so a click showed nothing until the server finished. Added skeletons (`src/components/ui/page-skeleton.tsx`) for the partner portal, the console, and the sections with sub-pages (deals, leads, commercial requests, countries, distributors, partners). Layouts and navigation stay interactive while a page loads.
+- Menu items show a small spinner and tabs an underline while their page is loading (`src/components/ui/link-pending.tsx`, `useLinkStatus`), so tab changes, which stay on the same page, respond at once too.
+
+**Certifications removed**: the partner Certifications page, the hidden Learning page behind it, their nav entry, the onboarding step that linked to it, and `enrollCourseAction`. Database tables are untouched. The URLs now return 404.
+
+**Email**
+- Cause: no `SMTP_*` variables exist in the Vercel project (and `SMTP_PASSWORD` is empty locally), so every email was skipped. Production needs `SMTP_HOST=monday.mxrouting.net`, `SMTP_PORT=465`, `SMTP_USER=partner@omnipriv.com`, `SMTP_PASSWORD=<mailbox password>`, `APP_BASE_URL=https://partner.omnipriv.com`. Check with `npm run email:verify`.
+- Global Admins now see a warning in the console while email is not configured.
+- Staff notifications (Global Admins, Country Managers) are now also emailed. The email is sent after the response (`after`) and only if the notification was committed.
+
+**Password reset / invite redirect**: after setting a password, any session in that browser is ended. Country Managers and Global Admins go to `/channel-admin/login?reset=1`, partners and team members to `/sign-in?reset=1`, each with a "password set" message. The client-side minimum length matches the 10-character policy.
+
+**Tests**: `src/tests/integration/email-and-reset.test.ts` (email after commit, no email on rollback, redirect per role, cookies cleared). 112 unit tests, 28 integration tests and `next build` pass. Checked in the browser on a local production build: skeleton on navigation, pending tab and menu states, certifications 404, email warning, no console errors.

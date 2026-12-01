@@ -919,7 +919,7 @@ export async function deleteCourseAction(courseId: string): Promise<AdminDeleteR
       return course;
     }, TX_OPTIONS);
 
-    revalidateAll(['/channel-admin/learning', '/partner-portal/learning', '/channel-admin/audit-log']);
+    revalidateAll(['/channel-admin/learning', '/channel-admin/audit-log']);
     return { success: true, message: `Course "${course.title}" was deleted.` };
   } catch (err) {
     return failure('DELETE_COURSE_ERROR', err, 'Failed to delete course.');

@@ -1,8 +1,12 @@
 'use server';
 
 import { z } from 'zod';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/db';
+import { destroySession } from '@/lib/auth/session';
+import { isStaffRole } from '@/lib/auth/roles';
+import { ACTIVE_COUNTRY_COOKIE } from '@/lib/hierarchy/portal-context';
 import { hashPassword } from '@/lib/auth/password';
 import { logAuditEvent } from '@/lib/audit';
 import {
@@ -119,7 +123,14 @@ export async function resetPasswordAction(
     eventType: claims.purpose === 'invite' ? 'team.invite_accepted' : 'user.password_reset',
   });
 
-  redirect('/sign-in?reset=1');
+  // The browser may still hold a session (this account's old one, or whoever
+  // sent the invite): end it so the sign-in page is shown, not a dashboard.
+  await destroySession();
+  (await cookies()).delete(ACTIVE_COUNTRY_COOKIE);
+
+  // Global Admins and Country Managers sign in at the console.
+  const account = await prisma.user.findUnique({ where: { id: user.id }, select: { role: true } });
+  redirect(isStaffRole(account?.role) ? '/channel-admin/login?reset=1' : '/sign-in?reset=1');
 }
 
 /** useActionState adapter for the reset-password form. */

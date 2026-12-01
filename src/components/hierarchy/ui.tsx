@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Check, ChevronLeft, ChevronRight, Clock, Minus, Search, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { LinkPendingIndicator } from '@/components/ui/link-pending';
 import { fieldBaseClass, fieldStateClass } from '@/components/ui/field-styles';
 import { ASSIGNMENT_STATUS_LABELS, AFFILIATION_STATUS_LABELS } from '@/lib/hierarchy/approval-rules';
 
@@ -227,7 +228,7 @@ export function TabNav({
           key={t.href}
           href={t.href}
           aria-current={t.active ? 'page' : undefined}
-          className={`shrink-0 inline-flex items-center gap-2 px-3 h-10 text-[0.8125rem] font-medium border-b-2 transition-colors focus-visible:outline-none focus-visible:bg-surface-hover ${
+          className={`relative shrink-0 inline-flex items-center gap-2 px-3 h-10 text-[0.8125rem] font-medium border-b-2 transition-colors focus-visible:outline-none focus-visible:bg-surface-hover ${
             t.active ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink hover:border-line-strong'
           }`}
         >
@@ -243,6 +244,7 @@ export function TabNav({
               {t.count}
             </span>
           )}
+          <LinkPendingIndicator variant="bar" />
         </Link>
       ))}
     </nav>

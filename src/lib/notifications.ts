@@ -1,7 +1,8 @@
 import 'server-only';
+import { after } from 'next/server';
 import { Prisma, UserRole } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { getAppBaseUrl, renderBrandedEmail, sendEmail } from '@/lib/email/mailer';
+import { getAppBaseUrl, isEmailConfigured, renderBrandedEmail, sendEmail } from '@/lib/email/mailer';
 
 /**
  * In-app notifications for the distribution hierarchy, written into the
@@ -41,16 +42,63 @@ export async function activeCountryManagerIds(db: Db, countryId: string): Promis
 export async function notifyUsers(db: Db, userIds: string[], input: NotificationInput): Promise<number> {
   const unique = [...new Set(userIds)];
   if (unique.length === 0) return 0;
+  // Window for finding the committed rows (tolerates app / database clock skew).
+  const since = new Date(Date.now() - 60_000);
+  const title = input.title.slice(0, 200);
   const res = await db.notification.createMany({
     data: unique.map((user_id) => ({
       user_id,
-      title: input.title.slice(0, 200),
+      title,
       message: input.message.slice(0, 2000),
       link: input.link ?? null,
       type: input.type ?? 'info',
     })),
   });
+  scheduleStaffNotificationEmail(unique, { ...input, title }, since);
   return res.count;
+}
+
+/**
+ * Staff (Global Admins, Country Managers) also get each notification by email.
+ * Callers are usually inside a transaction, so the email is sent after the
+ * response (`after`) and only for notifications that were actually committed:
+ * `after` also runs when the action failed and the transaction rolled back.
+ */
+function scheduleStaffNotificationEmail(userIds: string[], input: NotificationInput, since: Date) {
+  if (!isEmailConfigured()) return;
+  try {
+    after(() => emailCommittedStaffNotification(userIds, input, since));
+  } catch {
+    // Outside a request (scripts, tests): in-app notification only.
+  }
+}
+
+async function emailCommittedStaffNotification(userIds: string[], input: NotificationInput, since: Date) {
+  try {
+    const rows = await prisma.notification.findMany({
+      where: { user_id: { in: userIds }, title: input.title, created_at: { gte: since } },
+      select: { user: { select: { id: true, email: true, full_name: true, is_active: true } } },
+    });
+    const recipients = new Map<string, { email: string; full_name: string }>();
+    for (const r of rows) if (r.user?.is_active) recipients.set(r.user.id, r.user);
+    if (recipients.size === 0) return;
+
+    const base = getAppBaseUrl();
+    await Promise.all(
+      [...recipients.values()].map((user) => {
+        const { html, text } = renderBrandedEmail({
+          preheader: input.message.slice(0, 140),
+          heading: input.title,
+          paragraphs: [`Hi ${user.full_name},`, input.message],
+          cta: input.link ? { label: 'Open in the OmniPriv console', url: new URL(input.link, base).toString() } : undefined,
+          footnote: 'You receive this because you are an OmniPriv Global Admin or Country Manager.',
+        });
+        return sendEmail({ to: user.email, subject: `OmniPriv: ${input.title}`, text, html });
+      })
+    );
+  } catch (err) {
+    console.error('[STAFF_NOTIFICATION_EMAIL_ERROR]', err);
+  }
 }
 
 export async function notifyGlobalAdmins(db: Db, input: NotificationInput): Promise<number> {
