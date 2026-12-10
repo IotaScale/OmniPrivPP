@@ -11,6 +11,7 @@ import {
   generatePpLicenseKeyFormat,
   validateLicenseGenerationInput,
 } from '@/lib/utils/license';
+import { loadOfflineLicenseSigner, signOfflineLicense } from '@/lib/licensing/offline-license';
 
 export interface ProductLicenseView {
   id: string;
@@ -113,6 +114,10 @@ export async function generateProductLicenseAction(input: {
   licenseKey?: string;
   expiresAt?: string;
   supersededCount?: number;
+  /** Signed license (JWT) for OmniPrive organizations using offline validation. */
+  offlineLicense?: string;
+  /** Set when offline signing is configured but failed; the LIC key is still valid. */
+  offlineLicenseError?: string;
   error?: string;
 }> {
   const session = await requireAdminSession();
@@ -178,6 +183,33 @@ export async function generateProductLicenseAction(input: {
     },
   });
 
+  // Offline organizations get the same license as a signed JWT. Optional: when
+  // the signing key is not configured, generation behaves exactly as before.
+  let offlineLicense: string | undefined;
+  let offlineLicenseError: string | undefined;
+  try {
+    const signer = await loadOfflineLicenseSigner();
+    if (signer) {
+      offlineLicense = await signOfflineLicense(
+        {
+          id,
+          org_id: orgId,
+          customer_name: customerName,
+          starts_at: now,
+          expires_at: expiresAt,
+          updated_at: now,
+          max_assets: maxAssets,
+          max_users: maxUsers,
+          modules: 'ssh,rdp,db,web',
+        },
+        signer
+      );
+    }
+  } catch (err) {
+    offlineLicenseError = err instanceof Error ? err.message : 'Offline license signing failed';
+    console.error('[OFFLINE_LICENSE_SIGN_ERROR]', offlineLicenseError);
+  }
+
   revalidatePath('/channel-admin/licenses');
   revalidatePath('/partner-portal/licenses');
   return {
@@ -185,7 +217,81 @@ export async function generateProductLicenseAction(input: {
     licenseKey,
     expiresAt: expiresAt.toISOString(),
     supersededCount: Number(supersededCount),
+    offlineLicense,
+    offlineLicenseError,
   };
+}
+
+/**
+ * Global Admin only: sign the offline license (JWT) for an existing license,
+ * e.g. to install it on an offline OmniPrive server or after a renewal.
+ * Only active, unexpired licenses are signed. The token itself is never
+ * written to the audit log.
+ */
+export async function getOfflineLicenseAction(
+  id: string
+): Promise<{ success: boolean; offlineLicense?: string; error?: string }> {
+  const session = await requireAdminSession();
+  if (typeof id !== 'string' || !id) {
+    return { success: false, error: 'License not found.' };
+  }
+
+  const license = await prisma.productLicense.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      org_id: true,
+      customer_name: true,
+      status: true,
+      starts_at: true,
+      expires_at: true,
+      updated_at: true,
+      max_assets: true,
+      max_users: true,
+      modules: true,
+      partner_organization_id: true,
+    },
+  });
+  if (!license) {
+    return { success: false, error: 'License not found.' };
+  }
+  if (license.status !== 'active' || new Date(license.expires_at).getTime() <= Date.now()) {
+    return {
+      success: false,
+      error: 'Only active, unexpired licenses can be issued for offline use. Renew the license first.',
+    };
+  }
+
+  let signer;
+  try {
+    signer = await loadOfflineLicenseSigner();
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Signing key error' };
+  }
+  if (!signer) {
+    return {
+      success: false,
+      error:
+        'Offline licensing is not configured on this Partner Portal. Set OFFLINE_LICENSE_SIGNING_KEY and OFFLINE_LICENSE_KEY_ID.',
+    };
+  }
+
+  const offlineLicense = await signOfflineLicense(license, signer);
+
+  await logAuditEvent({
+    actorUserId: session.userId,
+    partnerOrgId: license.partner_organization_id ?? null,
+    entityType: 'product_license',
+    entityId: license.id,
+    eventType: 'PRODUCT_LICENSE_OFFLINE_ISSUED',
+    metadata: {
+      orgId: license.org_id,
+      expiresAt: new Date(license.expires_at).toISOString(),
+      keyId: signer.keyId,
+    },
+  });
+
+  return { success: true, offlineLicense };
 }
 
 export async function renewProductLicenseAction(input: {

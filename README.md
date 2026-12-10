@@ -78,6 +78,24 @@ The portal will be accessible at:
 
 ---
 
+## Offline Licenses for OmniPrive
+
+OmniPrive organizations can use **Online** validation (the `LIC-…` key, checked
+through `POST /api/licenses/verify`) or **Offline** validation, for customer
+servers without internet access.
+
+For offline organizations, **Generate** in `/channel-admin/licenses` also shows
+an *offline license*: a JWT signed (ES256) with `OFFLINE_LICENSE_SIGNING_KEY`.
+The **Offline** button on an active license copies it again, for example after
+a renewal. Paste it into OmniPrive's *Assign License* dialog (or the server
+configuration). OmniPrive verifies it locally with the matching public key, so
+the customer can check the license but cannot create or edit one.
+
+- Only Global Admins can issue offline licenses; each issue is audited
+  (`PRODUCT_LICENSE_OFFLINE_ISSUED`) without the token itself.
+- When `OFFLINE_LICENSE_SIGNING_KEY` is empty, license generation behaves
+  exactly as before.
+
 ## Distribution Hierarchy
 
 ```

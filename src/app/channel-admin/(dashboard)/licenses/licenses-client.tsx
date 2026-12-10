@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   generateProductLicenseAction,
+  getOfflineLicenseAction,
   renewProductLicenseAction,
   revokeProductLicenseAction,
   setLicensePartnerAction,
@@ -21,6 +22,7 @@ import {
   Calendar,
   AlertCircle,
   CheckCircle2,
+  WifiOff,
 } from 'lucide-react';
 
 const UUID_REGEX =
@@ -113,6 +115,9 @@ export function LicensesClient({
   const [generatedExpiry, setGeneratedExpiry] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [generatedOffline, setGeneratedOffline] = useState<string | null>(null);
+  const [offlineNote, setOfflineNote] = useState<string | null>(null);
+  const [copyingOfflineId, setCopyingOfflineId] = useState<string | null>(null);
 
   const trimmedOrgId = orgId.trim();
   const orgIdValid = trimmedOrgId.length > 0 && isValidOrgIdClient(trimmedOrgId);
@@ -160,6 +165,8 @@ export function LicensesClient({
     setError(null);
     setGeneratedKey(null);
     setGeneratedExpiry(null);
+    setGeneratedOffline(null);
+    setOfflineNote(null);
     try {
       const res = await generateProductLicenseAction({
         orgId: trimmedOrgId,
@@ -175,6 +182,8 @@ export function LicensesClient({
       } else {
         setGeneratedKey(res.licenseKey || null);
         setGeneratedExpiry(res.expiresAt || null);
+        setGeneratedOffline(res.offlineLicense || null);
+        setOfflineNote(res.offlineLicenseError || null);
         setOrgId('');
         setCustomerName('');
         setPartnerOrganizationId('');
@@ -190,6 +199,24 @@ export function LicensesClient({
     navigator.clipboard.writeText(text);
     setCopiedKey(text);
     setTimeout(() => setCopiedKey(null), 2000);
+  }
+
+  /** Sign and copy the offline license (JWT) for an existing license. */
+  async function handleCopyOffline(licenseId: string) {
+    setCopyingOfflineId(licenseId);
+    setError(null);
+    try {
+      const res = await getOfflineLicenseAction(licenseId);
+      if (!res.success || !res.offlineLicense) {
+        setError(res.error || 'Could not issue the offline license.');
+        return;
+      }
+      handleCopy(res.offlineLicense);
+      setCopiedKey(`offline:${licenseId}`);
+      setTimeout(() => setCopiedKey(null), 2000);
+    } finally {
+      setCopyingOfflineId(null);
+    }
   }
 
   return (
@@ -407,6 +434,46 @@ export function LicensesClient({
             </button>
           </div>
         )}
+
+        {generatedOffline && (
+          <div className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 p-4 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-cyan-200">
+                <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                Offline license (for OmniPrive organizations set to Offline validation)
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCopy(generatedOffline)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600/30 border border-cyan-500/40 px-3 py-1.5 text-xs font-medium text-cyan-100 hover:bg-cyan-600/50"
+              >
+                {copiedKey === generatedOffline ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" /> Copy Offline License
+                  </>
+                )}
+              </button>
+            </div>
+            <p className="font-mono text-[11px] text-slate-300 break-all line-clamp-2">
+              {generatedOffline}
+            </p>
+            <p className="text-[11px] text-slate-400">
+              Paste it in OmniPrive → Organizations → Assign License, or put it in the server
+              configuration. It is checked on the customer&apos;s server without internet and
+              cannot be edited without breaking its signature.
+            </p>
+          </div>
+        )}
+
+        {offlineNote && (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+            The license key was saved, but the offline license could not be signed: {offlineNote}
+          </div>
+        )}
       </div>
 
       {/* Licenses Table */}
@@ -519,6 +586,25 @@ export function LicensesClient({
                         >
                           <RefreshCw className="h-3 w-3" /> +1Yr
                         </button>
+                        {displayStatus === 'active' && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyOffline(lic.id)}
+                            disabled={copyingOfflineId === lic.id}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-500/20 text-slate-200 hover:bg-slate-500/30 disabled:opacity-50"
+                            title="Copy the signed offline license for this organization"
+                          >
+                            {copiedKey === `offline:${lic.id}` ? (
+                              <>
+                                <Check className="h-3 w-3" /> Copied
+                              </>
+                            ) : (
+                              <>
+                                <WifiOff className="h-3 w-3" /> Offline
+                              </>
+                            )}
+                          </button>
+                        )}
                         {displayStatus === 'active' && (
                           <button
                             type="button"
